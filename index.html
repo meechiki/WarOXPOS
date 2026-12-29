@@ -2128,15 +2128,18 @@ td {
     renderBill();
   }
 
-  function holdCurrentBill(silent) {
+  function holdCurrentBill(silent, label) {
     if (!cart.length) {
       if (!silent) showToast('ยังไม่มีรายการในบิลปัจจุบัน');
       return false;
     }
     const { total, count } = getCartTotals();
     const acct = getCartAccount();
+    const fallbackName = `บิลพัก #${state.heldBills.length + 1}`;
+    const billName = (label && label.trim()) ? label.trim() : fallbackName;
     state.heldBills.unshift({
       id: 'H' + Date.now(),
+      name: billName,
       at: Date.now(),
       account: acct,
       total,
@@ -2146,8 +2149,51 @@ td {
     cart = [];
     saveState(state);
     renderBill();
-    if (!silent) showToast('พักบิลเรียบร้อยแล้ว');
+    if (!silent) showToast(`พักบิล "${billName}" เรียบร้อยแล้ว`);
     return true;
+  }
+
+  function openHoldBillModal() {
+    if (!cart.length) {
+      showToast('ยังไม่มีรายการในบิลปัจจุบัน');
+      return;
+    }
+    const { total, count } = getCartTotals();
+    const acct = getCartAccount();
+    const defaultName = `บิลพัก #${state.heldBills.length + 1}`;
+    $('modal-title').textContent = 'พักบิล';
+    const badge = $('modal-status');
+    badge.className = acct === 'boardgame' ? 'status-badge warning' : 'status-badge free';
+    badge.textContent = ACCOUNT_LABEL[acct] || 'บิลทั่วไป';
+    $('modal-body').innerHTML = `
+      <div class="modal-info">
+        <div><span>จำนวนสินค้า</span><strong>${count} ชิ้น</strong></div>
+        <div><span>ยอดรวม</span><strong>฿${total.toLocaleString('th-TH')}</strong></div>
+      </div>
+      <label class="field-label" style="margin-bottom:4px">ตั้งชื่อบิลที่พักไว้ (ไม่บังคับ)
+        <input type="text" id="hold-name-input" placeholder="เช่น โต๊ะ T02, ป้าย 09, ลูกค้าเสื้อดำ" value="${defaultName}">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="hold-confirm-btn">ยืนยันพักบิล</button>
+        <button type="button" class="btn-ghost" id="hold-cancel-btn">ยกเลิก</button>
+      </div>
+    `;
+    const input = $('hold-name-input');
+    const confirmHold = () => {
+      holdCurrentBill(false, input.value);
+      closeTagModal();
+    };
+    $('hold-confirm-btn').onclick = confirmHold;
+    $('hold-cancel-btn').onclick = closeTagModal;
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmHold();
+      }
+    });
+    $('tag-modal').hidden = false;
+    input.focus();
+    input.select();
   }
 
   function openSplitAccountModal(prod, currentAcct, nextAcct) {
@@ -2205,24 +2251,39 @@ td {
       $('tag-modal').hidden = false;
       return;
     }
-    const rows = state.heldBills.map((h, idx) => `
+    const rows = state.heldBills.map((h, idx) => {
+      const displayName = h.name || `บิลพัก #${idx + 1}`;
+      return `
       <div class="held-item">
         <div>
-          <strong>${ACCOUNT_LABEL[h.account] || 'บิลทั่วไป'} · ฿${h.total}</strong>
-          <small>${h.count} ชิ้น · พักเมื่อ ${formatTime(h.at)} น.</small>
+          <strong>${displayName} · ฿${h.total}</strong>
+          <small>${ACCOUNT_LABEL[h.account] || 'บิลทั่วไป'} · ${h.count} ชิ้น · พักเมื่อ ${formatTime(h.at)} น.</small>
         </div>
-        <div style="display:flex;gap:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          <button type="button" class="row-btn" data-rename="${idx}">แก้ชื่อ</button>
           <button type="button" class="row-btn" data-recall="${idx}">เรียกคืน</button>
           <button type="button" class="row-btn pay" data-del="${idx}">ลบ</button>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
     $('modal-body').innerHTML = `
       <div class="held-list">${rows}</div>
       <div class="modal-actions">
         <button type="button" class="btn-ghost" id="m-held-close">ปิด</button>
       </div>
     `;
+    $('modal-body').querySelectorAll('[data-rename]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.rename);
+        const target = state.heldBills[idx];
+        const nextName = prompt('ตั้งชื่อใหม่ให้บิลที่พักไว้:', target.name || `บิลพัก #${idx + 1}`);
+        if (nextName === null) return;
+        target.name = nextName.trim() || target.name || `บิลพัก #${idx + 1}`;
+        saveState(state);
+        openHeldBillsModal();
+      };
+    });
     $('modal-body').querySelectorAll('[data-recall]').forEach(btn => {
       btn.onclick = () => {
         const idx = Number(btn.dataset.recall);
@@ -2232,7 +2293,7 @@ td {
         saveState(state);
         closeTagModal();
         renderBill();
-        showToast('เรียกคืนบิลที่พักไว้แล้ว');
+        showToast(`เรียกคืนบิล "${picked.name || 'บิลที่พักไว้'}" แล้ว`);
       };
     });
     $('modal-body').querySelectorAll('[data-del]').forEach(btn => {
@@ -3070,7 +3131,7 @@ td {
     showToast(`รับชำระเรียบร้อย · ฿${total.toLocaleString('th-TH')}`);
     openReceiptModal(receipt);
   };
-  $('pos-hold').onclick = () => holdCurrentBill(false);
+  $('pos-hold').onclick = openHoldBillModal;
   $('pos-held-list').onclick = openHeldBillsModal;
   $('pos-clear').onclick = () => {
     if (!cart.length) return;
