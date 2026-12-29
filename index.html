@@ -2825,14 +2825,165 @@ td {
       renderNav();
       renderWorkspace();
       $('pos-search').focus();
+      return;
     } else if (e.key === 'F3') {
       e.preventDefault();
       currentNav = 'checkin';
       renderNav();
       renderWorkspace();
       showToast('เปิดหน้าลูกค้าเข้า-ออก (F3)');
+      return;
+    }
+    // Global barcode / QR scanner capture on 03 Sales (even when search box is unfocused)
+    if (currentNav === 'sales' && $('tag-modal').hidden) {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        const nowTs = Date.now();
+        if (nowTs - scanLastTs > 250) scanBuf = '';
+        scanLastTs = nowTs;
+        if (e.key === 'Enter' && scanBuf.trim().length >= 3) {
+          e.preventDefault();
+          const code = scanBuf.trim();
+          scanBuf = '';
+          handleScannedCode(code);
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          scanBuf += e.key;
+        }
+      }
     }
   });
+
+  // ---- Barcode / QR Scanner Helpers ----
+  let scanBuf = '';
+  let scanLastTs = 0;
+
+  function playBeep(ok = true) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = ok ? 1050 : 320;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, ok ? 90 : 180);
+    } catch {}
+  }
+
+  function openUnknownBarcodeModal(code) {
+    $('modal-title').textContent = 'ไม่พบบาร์โค้ดนี้ในระบบ';
+    const badge = $('modal-status');
+    badge.className = 'status-badge warning';
+    badge.textContent = 'สแกนสำเร็จ';
+    const prodOpts = state.products.map(p => `<option value="${p.id}">${p.name} (฿${p.price})</option>`).join('');
+    const catOpts = state.categories.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+    $('modal-body').innerHTML = `
+      <div class="modal-info" style="grid-template-columns:1fr">
+        <div><span>รหัสที่สแกนได้</span><strong style="word-break:break-all;font-family:monospace">${code}</strong></div>
+      </div>
+      <label class="field-label" style="margin-bottom:8px">ผูกกับสินค้าที่มีอยู่
+        <select id="sc-bind-prod">${prodOpts}</select>
+      </label>
+      <button type="button" class="btn-primary" id="sc-bind-btn" style="width:100%;margin-bottom:14px">ผูกบาร์โค้ดและเพิ่มลงบิล</button>
+      <div style="border-top:1px solid var(--border);padding-top:12px">
+        <strong style="display:block;font-size:13px;margin-bottom:8px">หรือเพิ่มเป็นสินค้าใหม่ทันที</strong>
+        <label class="field-label" style="margin-bottom:8px">ชื่อสินค้า
+          <input type="text" id="sc-new-name" placeholder="เช่น โค้กกระป๋อง">
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+          <label class="field-label" style="margin-bottom:0">ราคา (บาท)
+            <input type="number" id="sc-new-price" min="0" value="20">
+          </label>
+          <label class="field-label" style="margin-bottom:0">หมวด
+            <select id="sc-new-cat">${catOpts}</select>
+          </label>
+        </div>
+        <button type="button" class="btn-green" id="sc-create-btn" style="width:100%">บันทึกสินค้าใหม่และเพิ่มลงบิล</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="sc-close">ปิด</button>
+      </div>
+    `;
+    $('sc-bind-btn').onclick = () => {
+      const p = getProduct($('sc-bind-prod').value);
+      if (!p) return;
+      p.barcode = code;
+      saveState(state);
+      closeTagModal();
+      posQuery = '';
+      $('pos-search').value = '';
+      tryAddToCart(p);
+      renderSales();
+      playBeep(true);
+      showToast(`ผูกบาร์โค้ดกับ ${p.name} แล้ว`);
+    };
+    $('sc-create-btn').onclick = () => {
+      const name = $('sc-new-name').value.trim();
+      const price = Math.max(0, Number($('sc-new-price').value) || 0);
+      const category = $('sc-new-cat').value;
+      if (!name) {
+        $('sc-new-name').focus();
+        showToast('กรุณากรอกชื่อสินค้า');
+        return;
+      }
+      const newProd = {
+        id: 'p-' + Date.now(),
+        name,
+        category,
+        price,
+        stock: 99,
+        lowThreshold: 5,
+        barcode: code
+      };
+      state.products.unshift(newProd);
+      saveState(state);
+      closeTagModal();
+      posQuery = '';
+      $('pos-search').value = '';
+      tryAddToCart(newProd);
+      renderSales();
+      playBeep(true);
+      showToast(`เพิ่ม ${name} พร้อมบาร์โค้ดแล้ว`);
+    };
+    $('sc-close').onclick = () => {
+      closeTagModal();
+      $('pos-search').focus();
+    };
+    $('tag-modal').hidden = false;
+  }
+
+  function handleScannedCode(rawCode) {
+    const code = rawCode.trim();
+    if (!code) return;
+    const lower = code.toLowerCase();
+    const exact = state.products.find(p => p.barcode && p.barcode.toLowerCase() === lower);
+    if (exact) {
+      playBeep(true);
+      tryAddToCart(exact);
+      posQuery = '';
+      $('pos-search').value = '';
+      renderSales();
+      showToast(`สแกนเพิ่ม: ${exact.name}`);
+      return;
+    }
+    const matches = state.products.filter(p => p.name.toLowerCase().includes(lower));
+    if (matches.length === 1) {
+      playBeep(true);
+      tryAddToCart(matches[0]);
+      posQuery = '';
+      $('pos-search').value = '';
+      renderSales();
+      showToast(`เพิ่ม: ${matches[0].name}`);
+      return;
+    }
+    playBeep(false);
+    posQuery = '';
+    $('pos-search').value = '';
+    renderSales();
+    openUnknownBarcodeModal(code);
+  }
 
   $('login-form').onsubmit = e => {
     e.preventDefault();
@@ -2869,23 +3020,7 @@ td {
   $('pos-search').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const q = posQuery.trim().toLowerCase();
-    if (!q) return;
-    const exact = state.products.find(p => p.barcode === q);
-    if (exact) {
-      tryAddToCart(exact);
-      posQuery = '';
-      $('pos-search').value = '';
-      renderSales();
-      return;
-    }
-    const matches = state.products.filter(p => p.name.toLowerCase().includes(q));
-    if (matches.length === 1) {
-      tryAddToCart(matches[0]);
-      posQuery = '';
-      $('pos-search').value = '';
-      renderSales();
-    }
+    handleScannedCode(posQuery);
   });
 
   $('pos-pay').onclick = () => openQuickPayModal('cash');
