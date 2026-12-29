@@ -1656,8 +1656,14 @@ td {
 }
 .tb-seats.top { grid-area: top; }
 .tb-seats.bottom { grid-area: bottom; }
+.tb-seats.left, .tb-seats.right { flex-direction: column; gap: 4px; }
 .tb-seats.left { grid-area: left; }
 .tb-seats.right { grid-area: right; }
+
+.tb-card.pv .tb-visual {
+  grid-template-columns: minmax(0, 220px);
+  grid-template-areas: "top" "table" "bottom";
+}
 
 .tb-seat {
   box-sizing: border-box;
@@ -1694,7 +1700,7 @@ td {
 
 .tb-surface {
   grid-area: table;
-  min-height: 48px;
+  min-height: 50px;
   border-radius: 12px;
   border: 2px solid #465c72;
   background: #263e58;
@@ -3705,7 +3711,9 @@ import {
 
   // ---- 06 Table Management Rendering & Detail Modal ----
   function tableCapacity(tableId) {
-    return tableId === 'PV01' ? { label: 'รองรับ 8–10 คน', max: 10, seatCount: 10 } : { label: 'รองรับ 8–12 คน', max: 12, seatCount: 8 };
+    return tableId === 'PV01'
+      ? { label: 'รองรับ 8–10 คน', max: 10, rowSeats: 5, endSeats: 0 }
+      : { label: 'รองรับ 8–12 คน', max: 12, rowSeats: 4, endSeats: 2 };
   }
 
   function renderTables() {
@@ -3727,9 +3735,7 @@ import {
       const badgeText = members.length === 0 ? 'ว่าง' : `${members.length} คน`;
       const overCap = members.length > cap.max;
 
-      const seats = Math.min(cap.max, Math.max(cap.seatCount, members.length));
-      const top = Math.ceil((seats - 2) / 2);
-      const bottom = Math.floor((seats - 2) / 2);
+      const { rowSeats, endSeats } = cap;
       const seat = index => {
         const member = members[index];
         const status = effectiveStatus(member, now);
@@ -3739,7 +3745,7 @@ import {
       };
       const seatRow = (side, start, count) =>
         `<div class="tb-seats ${side}">${Array.from({ length: count }, (_, index) => seat(start + index)).join('')}</div>`;
-      const extraTags = members.slice(seats).map(member =>
+      const extraTags = members.slice(cap.max).map(member =>
         `<span class="tag-pill ${effectiveStatus(member, now)}">${String(member.tag).padStart(2, '0')}</span>`).join('');
 
       const card = document.createElement('div');
@@ -3753,11 +3759,11 @@ import {
           <span class="status-badge ${badgeClass}">${badgeText}</span>
         </div>
         <div class="tb-visual">
-          ${seatRow('top', 0, top)}
-          ${seatRow('left', top, 1)}
+          ${seatRow('top', 0, rowSeats)}
+          ${endSeats ? seatRow('left', rowSeats, endSeats) : ''}
           <div class="tb-surface">${t.id}</div>
-          ${seatRow('right', top + 1, 1)}
-          ${seatRow('bottom', top + 2, bottom)}
+          ${endSeats ? seatRow('right', rowSeats + endSeats, endSeats) : ''}
+          ${seatRow('bottom', rowSeats + 2 * endSeats, rowSeats)}
         </div>
         ${extraTags ? `<div class="tb-card-tags"><small>ที่นั่งเสริม</small>${extraTags}</div>` : ''}
         <button type="button" class="tb-action-btn ${members.length === 0 ? (isPv ? 'pv-free' : 'free') : 'busy'}">
