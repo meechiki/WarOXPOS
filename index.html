@@ -1017,7 +1017,7 @@ td {
   border: 1px solid var(--border);
   background: #ffffff;
   border-radius: 12px;
-  padding: 12px;
+  padding: 8px 10px;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1069,6 +1069,14 @@ td {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.product-price-stock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 6px;
 }
 
 .product-meta .price {
@@ -3583,8 +3591,10 @@ import {
           <div class="product-meta">
             <span class="product-category" data-category="${html(p.category)}">${html(cat.label)}</span>
             <strong>${html(p.name)}</strong>
-            <span class="price">฿${p.price}</span>
-            <small class="${stockClass}">${stockText}</small>
+            <div class="product-price-stock">
+              <span class="price">฿${p.price}</span>
+              <small class="${stockClass}">${stockText}</small>
+            </div>
           </div>
         `;
         b.onclick = () => tryAddToCart(p);
