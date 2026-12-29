@@ -1037,21 +1037,25 @@ td {
   border-color: #fecaca;
 }
 
-.product-thumb {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  flex-shrink: 0;
-  background: #f1f5f9;
+.product-category {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.product-thumb.drink { background: #e0f2fe; }
-.product-thumb.snack { background: #fef3c7; }
-.product-thumb.food { background: #fee2e2; }
-.product-thumb.card { background: #ede9fe; }
+.product-category[data-category="drink"] { background: #e0f2fe; color: #075985; }
+.product-category[data-category="snack"] { background: #fef3c7; color: #854d0e; }
+.product-category[data-category="food"] { background: #fee2e2; color: #991b1b; }
+.product-category[data-category="card"] { background: #ede9fe; color: #5b21b6; }
+
+.product-card .product-category { margin-bottom: 4px; }
+.pos-barcode-match { display: block; margin-top: 4px; color: #1e40af; font-weight: 600; }
 
 .product-meta {
   min-width: 0;
@@ -1990,7 +1994,8 @@ td {
               <span class="pill open"><span class="dot-live"></span>พร้อมสแกน</span>
             </div>
             <div class="pos-search-wrap">
-              <input id="pos-search" type="text" autocomplete="off" placeholder="สแกนบาร์โค้ด หรือพิมพ์ชื่อสินค้า...">
+              <input id="pos-search" type="text" autocomplete="off" aria-label="ค้นหาสินค้า" placeholder="พิมพ์เลขบาร์โค้ด ชื่อสินค้า หรือ SKU">
+              <small id="pos-barcode-match" class="pos-barcode-match" role="status" hidden></small>
             </div>
             <div class="cat-tabs" id="pos-cats"></div>
             <div class="product-grid-wrap">
@@ -2224,7 +2229,7 @@ import {
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import {
-  initializeInventory, inventorySummary, isSellable, recordInventorySale, saleAvailability, saveProduct
+  initializeInventory, consolidateInventory, inventorySummary, isSellable, recordInventorySale, saleAvailability, saveProduct
 } from './src/domain/inventory.mjs';
 
 (() => {
@@ -2262,9 +2267,9 @@ import {
   const NAV_ITEMS = [
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
     { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
-    { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
+    { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'ค้นหาด้วยบาร์โค้ดหรือชื่อสินค้า และเลือกดูตามหมวด' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
-    { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดหน้าร้านและคลังสำรอง รับสินค้า ย้ายสต็อก และตรวจนับ' },
+    { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดรวม รับสินค้า และตรวจนับ' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
     { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
@@ -2341,11 +2346,11 @@ import {
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return initializeInventory(initializeMembership(parsed));
+          return consolidateInventory(initializeInventory(initializeMembership(parsed)));
         }
       }
     } catch {}
-    return initializeInventory(initializeMembership(createSeedState()));
+    return consolidateInventory(initializeInventory(initializeMembership(createSeedState())));
   }
 
   function currentRole() {
@@ -2975,7 +2980,7 @@ import {
       <li><span>${html(getProduct(item.id)?.name || item.id)} × ${item.qty}</span>
         <button class="row-btn" type="button" data-extra-remove="${html(item.id)}" aria-label="ลดจำนวน ${html(getProduct(item.id)?.name || item.id)}">−</button></li>`).join('')}</ul>
       <label class="field-label">เลือกสินค้า<select id="session-extra-product">${state.products.filter(product => isSellable(state, product)).map(product =>
-        `<option value="${html(product.id)}">${html(product.name)} · ฿${product.price} · หน้าร้าน ${product.stock}</option>`).join('')}</select></label>
+        `<option value="${html(product.id)}">${html(product.name)} · ฿${product.price} · คงเหลือ ${product.stock}</option>`).join('')}</select></label>
       <button type="button" class="row-btn" id="session-extra-add">เพิ่มสินค้า</button>`;
   }
 
@@ -3119,7 +3124,7 @@ import {
       const result = saleAvailability(next, product, line.qty, date);
       if (result.expired && !result.blocked) expiryNotes.push(line.name);
       return result.short ? [{ ...line, ...result,
-        reason: result.blocked ? 'มีล็อตหมดอายุและจำนวนที่ขายได้ไม่พอ' : `หน้าร้านเหลือ ${result.eligible} · ต้องการ ${line.qty}` }] : [];
+        reason: result.blocked ? 'มีล็อตหมดอายุและจำนวนที่ขายได้ไม่พอ' : `คงเหลือ ${result.eligible} · ต้องการ ${line.qty}` }] : [];
     });
     return { warnings, expiryNotes, blocked: warnings.some(line => line.blocked), key: warnings.length ? JSON.stringify(warnings) : '' };
   }
@@ -3132,7 +3137,7 @@ import {
     const { warnings, expiryNotes, blocked, key } = stockNotices(state, paymentStockLines());
     const box = $('pay-stock-warning');
     box.hidden = !warnings.length && !expiryNotes.length;
-    const warningHtml = warnings.length ? `<div class="inventory-problem"><strong>${blocked ? 'ตรวจสอบรายการก่อนชำระเงิน' : 'สต็อกหน้าร้านไม่พอ'}</strong>
+    const warningHtml = warnings.length ? `<div class="inventory-problem"><strong>${blocked ? 'ตรวจสอบรายการก่อนชำระเงิน' : 'สต็อกไม่พอ'}</strong>
       <ul>${warnings.map(line => `<li>${html(line.name)} · ${html(line.reason)}</li>`).join('')}</ul>
       ${blocked ? '' : `<label class="check-row"><input type="checkbox" id="pay-stock-ack"${key === acknowledgedStock ? ' checked' : ''}>
         ยืนยันว่ามีสินค้าจริงและให้บันทึกยอดติดลบ</label>`}</div>` : '';
@@ -3475,7 +3480,7 @@ import {
           <tr>
             <td><strong>${html(p.name)}</strong><br><small style="color:#64748b">฿${p.price}</small>
               ${saleAvailability(state, p, item.qty, shopDateTime(Date.now()).date).short ?
-                '<br><small class="inventory-problem">ตรวจสอบสต็อกหน้าร้าน</small>' : ''}</td>
+                '<br><small class="inventory-problem">ตรวจสอบสต็อก</small>' : ''}</td>
             <td>
               <div class="qty-ctrl">
                 <button type="button" data-dec="${html(p.id)}">−</button>
@@ -3522,6 +3527,13 @@ import {
   }
 
   function renderSales() {
+    const barcodeProduct = findBarcodeProduct(posQuery);
+    const exact = isSellable(state, barcodeProduct) ? barcodeProduct : null;
+    const match = $('pos-barcode-match');
+    match.hidden = !barcodeProduct;
+    match.textContent = exact ? `${exact.name} · กด Enter เพื่อเพิ่มลงบิล` :
+      barcodeProduct ? `${barcodeProduct.name} · ปิดการขาย` : '';
+
     // Category tabs
     const catsWrap = $('pos-cats');
     catsWrap.innerHTML = '';
@@ -3531,9 +3543,13 @@ import {
     for (const c of allTabs) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'cat-tab' + (posCat === c.id ? ' active' : '');
+      b.className = 'cat-tab' + ((exact?.category ?? posCat) === c.id ? ' active' : '');
       b.textContent = c.label;
       b.onclick = () => {
+        if (barcodeProduct) {
+          posQuery = '';
+          $('pos-search').value = '';
+        }
         posCat = c.id;
         renderSales();
       };
@@ -3542,10 +3558,11 @@ import {
 
     // Filtered products
     const q = posQuery.trim().toLowerCase();
-    const list = state.products.filter(p => {
+    const barcodeQuery = normalizeInventoryBarcode(posQuery, state.products).toLowerCase();
+    const list = barcodeProduct ? (exact ? [exact] : []) : state.products.filter(p => {
       if (!isSellable(state, p) || (posCat !== 'all' && p.category !== posCat)) return false;
       if (!q) return true;
-      return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q);
+      return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(barcodeQuery) || p.sku?.toLowerCase().includes(q);
     });
 
     const grid = $('pos-products');
@@ -3558,13 +3575,13 @@ import {
         const stockClass = p.stock <= 0 ? 'out' : p.stock <= p.lowThreshold ? 'low' : '';
         const available = saleAvailability(state, p, 1, shopDateTime(Date.now()).date);
         const stockText = available.blocked ? 'ตรวจสอบล็อตหมดอายุ' : available.expired ? `ขายได้ ${available.eligible} · ตรวจล็อต` : p.stock < 0 ? `ติดลบ ${p.stock}` :
-          p.stock === 0 ? (p.reserveStock > 0 ? 'เติมจากคลังสำรอง' : 'หน้าร้านหมด') : `หน้าร้าน ${p.stock} ${p.baseUnit}`;
+          p.stock === 0 ? 'หมดสต็อก' : `คงเหลือ ${p.stock} ${p.baseUnit}`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `product-card${p.stock <= 0 ? ' out' : ''}`;
         b.innerHTML = `
-          <div class="product-thumb ${html(p.category)}">${p.image ? `<img src="${html(p.image)}" alt="">` : html(cat.icon || '📦')}</div>
           <div class="product-meta">
+            <span class="product-category" data-category="${html(p.category)}">${html(cat.label)}</span>
             <strong>${html(p.name)}</strong>
             <span class="price">฿${p.price}</span>
             <small class="${stockClass}">${stockText}</small>
@@ -4279,16 +4296,19 @@ import {
     $('tag-modal').hidden = false;
   }
 
+  function findBarcodeProduct(value) {
+    const query = value.trim().toLowerCase();
+    if (!query) return null;
+    return state.products.find(product => product.barcode?.toLowerCase() === query) ??
+      state.products.find(product => product.barcode?.toLowerCase() === thaiToEnBarcode(query).toLowerCase());
+  }
+
   function handleScannedCode(rawCode) {
     const raw = rawCode.trim();
     if (!raw) return;
-    // Try original string first (for Thai product name search), then TH->EN normalized barcode
     const rawLower = raw.toLowerCase();
     const enCode = thaiToEnBarcode(raw);
-    const enLower = enCode.toLowerCase();
-    const exact = state.products.find(p =>
-      p.barcode && (p.barcode.toLowerCase() === rawLower || p.barcode.toLowerCase() === enLower)
-    );
+    const exact = findBarcodeProduct(raw);
     if (exact) {
       if (!isSellable(state, exact)) {
         playBeep(false);

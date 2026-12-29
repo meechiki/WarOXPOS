@@ -25,8 +25,6 @@
 .inventory-flow { overflow: auto; padding: 0 4px 4px 0; }
 .inventory-note { font-size: 13px; margin: 4px 0 8px; color: var(--muted); }
 .inventory-problem { font-size: 13px; color: #991b1b; background: #fef2f2; border-radius: 8px; padding: 8px; margin: 6px 0; }
-.inventory-thumb { height: 38px; width: 38px; object-fit: cover; border-radius: 6px; vertical-align: middle; }
-.product-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .inventory-badge { white-space: nowrap; margin: 2px 2px 2px 0; }
 .inventory-documents { display: grid; gap: 7px; }
 .inventory-totals { margin: 5px 0; font-size: 13px; }
@@ -56,4 +54,19 @@
   body.inventory-print #tag-modal .modal-actions { display: none !important; }
   body.inventory-print #tag-modal { display: block; position: static; padding: 0; background: white; }
   body.inventory-print #tag-modal .modal { padding: 0; width: 65mm; box-shadow: none; }
+}
+
+.inventory-optional { margin: 9px 0; }
+.inventory-optional > summary { cursor: pointer; color: #334155; font-size: 13px; font-weight: 700; margin-bottom: 7px; }
+.inventory-form .stock-line { margin-bottom: 6px; }
+.inventory-form .stock-line > button { margin-top: 5px; }
+.inventory-row-actions { display: flex; flex-wrap: wrap; gap: 4px; min-width: 165px; }
+.inventory-row-actions .row-btn { white-space: nowrap; }
+.inventory-delete { color: #b91c1c; }
+.inventory-product-name { background: none; border: 0; color: #1e3a8a; font: inherit; font-weight: 700; text-align: left; cursor: pointer; padding: 0; }
+.inventory-product-name:hover { text-decoration: underline; }
+.inventory-catalog .inventory-action-column { position: sticky; right: 0; background: var(--surface); box-shadow: -1px 0 var(--border); }
+.inventory-catalog th.inventory-action-column { z-index: 2; }
+@media (max-width: 700px) {
+  .inventory-catalog .inventory-row-actions { display: grid; grid-template-columns: repeat(2, max-content); min-width: 0; }
 }

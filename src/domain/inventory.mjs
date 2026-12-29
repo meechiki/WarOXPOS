@@ -2,7 +2,7 @@ import { shopDateTime } from './membership.mjs';
 
 export const locations = { front: 'หน้าร้าน', reserve: 'คลังสำรอง' };
 export const movementLabels = {
-  opening: 'ยอดเปิดคลัง', receiving: 'รับสินค้าเข้า', sale: 'ขายสินค้า', transferIn: 'ย้ายเข้า',
+  opening: 'ยอดเปิดคลัง', consolidate: 'รวมยอดหน้าร้านและคลังสำรอง', receiving: 'รับสินค้าเข้า', sale: 'ขายสินค้า', transferIn: 'ย้ายเข้า',
   transferOut: 'ย้ายออก', damage: 'สินค้าเสียหาย', expired: 'สินค้าหมดอายุ', free: 'แจกฟรี',
   lost: 'สินค้าสูญหาย', count: 'ปรับจากการตรวจนับ', return: 'รับคืนสินค้า', correction: 'แก้ไขรายการ'
 };
@@ -34,7 +34,7 @@ export function getInventoryProduct(state, productId) {
   return product;
 }
 export function isSellable(state, product) {
-  return Boolean(product?.isActive && state.categories.find(item => item.id === product.category)?.isActive);
+  return Boolean(product?.isActive && !product.isArchived && state.categories.find(item => item.id === product.category)?.isActive);
 }
 function number(value, label, min = 0, integer = true) {
   const result = Number(value);
@@ -59,8 +59,8 @@ function movement(state, product, location, change, type, context) {
   product[field[location]] = after;
   product.stockVersions[location]++;
   const entry = {
-    id: id('MOV'), productId: product.id, productName: product.name, location, type,
-    before, change, after, unitCost: context.unitCost ?? product.averageCost,
+    id: context.movementId ?? id('MOV'), productId: product.id, productName: product.name, location, type,
+    before, change, after, unitCost: Object.hasOwn(context, 'unitCost') ? context.unitCost : product.averageCost,
     referenceId: context.reference, relatedId: context.relatedId || null, reason: context.reason || '',
     actor: context.actor, at: context.now, lots: context.lots ?? []
   };
@@ -155,6 +155,25 @@ export function initializeInventory(state) {
   return state;
 }
 
+// Keep the existing stock field and receipt format. Historical movements retain their location.
+export function consolidateInventory(state) {
+  state.inventorySettings.consolidated = true;
+  for (const product of state.products) {
+    if (!product.reserveStock) continue;
+    const reserve = product.reserveStock;
+    const total = product.stock + reserve;
+    const reference = `POOL-${product.id}-${product.stockVersions.reserve}`;
+    const context = { reference, actor: 'migration', now: null, reason: 'รวมยอดหน้าร้านและคลังสำรอง' };
+    for (const lot of lotsAt(state, product.id, 'reserve')) lot.location = 'front';
+    const lots = lotsAt(state, product.id, 'front');
+    const excess = lots.reduce((sum, lot) => sum + lot.quantity, 0) - Math.max(0, total);
+    if (excess > 0) takeLots(lots, excess);
+    movement(state, product, 'reserve', -reserve, 'consolidate', { ...context, movementId: reference + '-OUT' });
+    movement(state, product, 'front', reserve, 'consolidate', { ...context, movementId: reference + '-IN' });
+  }
+  return state;
+}
+
 function audit(state, entity, identifier, before, after, actor, now) {
   state.inventoryAudit.push({
     id: id('AUD'), entity, identifier, before: before ? structuredClone(before) : null,
@@ -240,6 +259,16 @@ export function saveProduct(state, input, actor, now) {
   return product;
 }
 
+export function setProductArchived(state, productId, archived, actor, now) {
+  requireOperator(actor);
+  const product = getInventoryProduct(state, productId);
+  if (Boolean(product.isArchived) === archived) return product;
+  const before = { isArchived: Boolean(product.isArchived) };
+  Object.assign(product, { isArchived: archived, updatedAt: now });
+  audit(state, 'product', product.id, before, { isArchived: archived }, actor, now);
+  return product;
+}
+
 export function makeBarcode(state) {
   let candidate;
   do { candidate = 'WO' + crypto.randomUUID().slice(0, 8).toUpperCase(); }
@@ -275,11 +304,11 @@ export function receiveStock(state, input, actor, now) {
     if (!conversion || conversion.factor !== item.factor) throw new Error('หน่วยรับสินค้าเปลี่ยนแล้ว กรุณาเลือกใหม่');
     const quantity = number(item.quantity, 'จำนวนรับ', 1);
     const baseQuantity = number(quantity * conversion.factor, 'จำนวนหน่วยหลัก', 1);
-    const packageCost = number(item.packageCost, 'ราคาทุนต่อหน่วยรับ', 0, false);
+    const packageCost = text(item.packageCost) ? number(item.packageCost, 'ราคาทุนต่อหน่วยรับ', 0, false) : null;
     const expiryDate = text(item.expiryDate);
     if (expiryDate && !validDate(expiryDate)) throw new Error('วันหมดอายุไม่ถูกต้อง');
     return { productId: product.id, productName: product.name, location: item.location, unit: conversion.unit,
-      factor: conversion.factor, quantity, baseQuantity, packageCost, totalCost: scale(quantity * packageCost, 2), expiryDate };
+      factor: conversion.factor, quantity, baseQuantity, packageCost, totalCost: packageCost === null ? null : scale(quantity * packageCost, 2), expiryDate };
   });
   const supplier = supplierFor(state, input.supplier, actor, now);
   const context = { actor, now, reference: input.id, reason: text(input.note) };
@@ -291,8 +320,10 @@ export function receiveStock(state, input, actor, now) {
         negative: product.stock < 0 || product.reserveStock < 0, received: 0, value: 0 });
     }
     const basis = starting.get(product.id);
-    basis.received += item.baseQuantity;
-    basis.value += item.totalCost;
+    if (item.totalCost !== null) {
+      basis.received += item.baseQuantity;
+      basis.value += item.totalCost;
+    }
   }
   for (const [productId, basis] of starting) {
     const product = getInventoryProduct(state, productId);
@@ -300,7 +331,7 @@ export function receiveStock(state, input, actor, now) {
       for (const location of Object.keys(locations)) {
         if (product[field[location]] < 0) discrepancy(state, product, location, context, 'รับเข้าขณะยอดเดิมติดลบ คงราคาทุนเดิมรอตรวจนับ');
       }
-    } else {
+    } else if (basis.received) {
       product.averageCost = scale((basis.total * basis.cost + basis.value) / (basis.total + basis.received));
     }
   }
@@ -311,14 +342,25 @@ export function receiveStock(state, input, actor, now) {
     const lotCount = state.stockLots.length;
     addLot(state, product, item.location, item.baseQuantity, context, { expiryDate: item.expiryDate });
     movement(state, product, item.location, item.baseQuantity, 'receiving', {
-      ...context, unitCost: scale(item.totalCost / item.baseQuantity), lots: state.stockLots.slice(lotCount).map(lot => ({ ...lot }))
+      ...context, unitCost: item.totalCost === null ? null : scale(item.totalCost / item.baseQuantity), lots: state.stockLots.slice(lotCount).map(lot => ({ ...lot }))
     });
   }
   const receipt = { id: input.id, supplierId: supplier.id, supplierName: supplier.name, items: entries, receivedDate,
-    totalCost: scale(entries.reduce((sum, item) => sum + item.totalCost, 0), 2), evidence: input.evidence || null,
+    totalCost: entries.some(item => item.totalCost !== null) ? scale(entries.reduce((sum, item) => sum + (item.totalCost ?? 0), 0), 2) : null,
+    evidence: input.evidence || null,
     note: context.reason, receivedAt: now, receivedBy: actor };
   state.stockReceivings.push(receipt);
   return receipt;
+}
+
+export function receiveCombinedStock(state, input, actor, now) {
+  const name = text(input.source);
+  const supplier = state.suppliers.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+  const items = input.items.map(item => {
+    const product = getInventoryProduct(state, item.productId);
+    return { ...item, location: 'front', ...(item.unit ? {} : { unit: product.baseUnit, factor: 1 }) };
+  });
+  return receiveStock(state, { ...input, items, supplier: supplier ? { id: supplier.id } : { name } }, actor, now);
 }
 
 export function transferStock(state, input, actor, now) {
@@ -361,11 +403,14 @@ export function productStockStatus(state, product, date) {
 }
 
 export function inventorySummary(state, date) {
-  const result = { all: state.products.length, low: 0, out: 0, negative: 0, refill: 0, expiring: 0, expired: 0, value: 0,
+  const result = { all: 0, low: 0, out: 0, negative: 0, refill: 0, expiring: 0, expired: 0, value: 0,
     pending: state.stockAdjustments.filter(item => item.status === 'pending').length };
   for (const product of state.products) {
     const status = productStockStatus(state, product, date);
-    for (const key of ['low', 'out', 'negative', 'refill', 'expiring', 'expired']) result[key] += Number(status[key]);
+    if (!product.isArchived) {
+      result.all++;
+      for (const key of ['low', 'out', 'negative', 'refill', 'expiring', 'expired']) result[key] += Number(status[key]);
+    }
     result.value += (Math.max(0, product.stock) + Math.max(0, product.reserveStock)) * product.averageCost;
   }
   result.value = scale(result.value, 2);
@@ -460,6 +505,9 @@ function adjustmentItem(state, input, type, relatedId) {
 function applyAdjustment(state, record, actor, now) {
   checkSnapshots(state, record.items);
   const entries = record.items.map(item => {
+    if (state.inventorySettings.consolidated && item.location === 'reserve') {
+      throw new Error('รวมคลังแล้ว กรุณาปฏิเสธรายการนี้และตรวจนับยอดรวมใหม่');
+    }
     const current = adjustmentItem(state, { ...item, today: shopDateTime(now).date }, record.type, item.relatedId);
     if (current.unitCost !== item.unitCost) throw new Error('ราคาทุนเปลี่ยนหลังส่งอนุมัติ กรุณาสร้างรายการใหม่');
     return current;
@@ -572,6 +620,18 @@ export function discardStockCount(state, reference, actor, now) {
   return count;
 }
 
+export function recordCombinedCount(state, input, actor, now) {
+  checkSnapshots(state, [{ ...input, location: 'front' }]);
+  // Validate before creating the count so a blank or invalid quantity cannot leave a draft.
+  const counted = number(input.counted, 'จำนวนตรวจนับ');
+  const count = startStockCount(state, { id: input.id, location: 'front', productId: input.productId }, actor, now);
+  finishStockCount(state, count.id, [counted], text(input.reason) || 'ตรวจนับยอดรวม', actor, now);
+  if (count.status === 'pending' && mayApprove(actor)) {
+    decideAdjustment(state, count.adjustmentId, true, 'ยืนยันยอดตรวจนับ', actor, now);
+  }
+  return count;
+}
+
 export const productImportFields = {
   id: ['รหัสสินค้า', 'productid', 'product id', 'id'],
   sku: ['SKU', 'sku'],
@@ -642,8 +702,9 @@ export function importProducts(state, reference, rows, mapping, actor, now, expe
   for (const { product: input } of accepted) {
     const product = saveProduct(state, input, actor, now);
     product.averageCost = input.averageCost;
-    for (const location of Object.keys(locations)) {
-      const quantity = input[field[location]];
+    const consolidated = state.inventorySettings.consolidated;
+    for (const location of consolidated ? ['front'] : Object.keys(locations)) {
+      const quantity = consolidated ? input.stock + input.reserveStock : input[field[location]];
       if (!quantity) continue;
       const context = { actor, now, reference, reason: 'นำเข้ายอดเปิดคลัง' };
       addLot(state, product, location, quantity, context);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  initializeInventory, saveCategory, saveProduct, makeBarcode, receiveStock, transferStock, saleAvailability,
+  initializeInventory, consolidateInventory, saveCategory, saveProduct, setProductArchived, isSellable, makeBarcode, receiveStock, receiveCombinedStock, recordCombinedCount, transferStock, saleAvailability,
   recordInventorySale, requestAdjustment, decideAdjustment, setAdjustmentThreshold, startStockCount, finishStockCount,
   discardStockCount, inventorySummary, productStockStatus, previewProductImport, importProducts
 } from '../src/domain/inventory.mjs';
@@ -242,4 +242,71 @@ test('import previews duplicates and malformed rows, writes opening movements an
   assert.equal(state.inventoryImports[0].rejected,3);
   assert.equal(inventorySummary(state,date).value,112);
   assert.throws(()=>importProducts(state,'IMP-1',rows,mapping,'staff',now),/บันทึกแล้ว/);
+});
+
+test('consolidation preserves history, lot expiry and total while allowing a sale from old reserve stock', () => {
+  const state = createState();
+  sale(state, 'POS-BEFORE', 3, true);
+  receive(state, 'REC-RESERVE', [receiptItem(state, { quantity: 8, expiryDate: '2026-07-20' })]);
+  const history = structuredClone(state.stockMovements);
+  const lotId = state.stockLots[0].id;
+  consolidateInventory(state);
+  assert.deepEqual(state.stockMovements.slice(0, history.length), history);
+  assert.equal(products(state).stock, 5);
+  assert.equal(products(state).reserveStock, 0);
+  assert.equal(state.stockLots[0].id, lotId);
+  assert.equal(state.stockLots[0].expiryDate, '2026-07-20');
+  assert.equal(state.stockLots[0].quantity, 5);
+  const savedState = JSON.stringify(state);
+  consolidateInventory(state);
+  assert.equal(JSON.stringify(state), savedState);
+  const paid = sale(state, 'POS-COMBINED', 4);
+  assert.equal(products(state).stock, 1);
+  assert.ok(paid.stockMovementId);
+});
+
+test('simple receiving takes an actual date, store, item and quantity without assuming a purchase cost', () => {
+  const state = consolidateInventory(createState());
+  receive(state, 'REC-KNOWN', [receiptItem(state, { quantity: 4, packageCost: 10, location: 'front' })]);
+  const receipt = receiveCombinedStock(state, {
+    id: 'REC-SIMPLE', source: 'Makro', receivedDate: '2026-07-12',
+    items: [{ productId: 'water', quantity: 3 }]
+  }, 'staff', now);
+  assert.equal(receipt.receivedDate, '2026-07-12');
+  assert.equal(receipt.supplierName, 'Makro');
+  assert.equal(receipt.items[0].baseQuantity, 3);
+  assert.equal(receipt.totalCost, null);
+  assert.equal(products(state).averageCost, 10);
+  assert.equal(state.stockMovements.at(-1).unitCost, null);
+  assert.equal(products(state).stock, 7);
+  receiveCombinedStock(state, { id: 'REC-AGAIN', source: 'makro', items: [{ productId: 'water', quantity: 1 }] }, 'staff', now);
+  assert.equal(state.suppliers.filter(supplier => supplier.name === 'Makro').length, 1);
+});
+
+test('combined counts reject stale stock, preserve staff approval rules, and let approvers confirm directly', () => {
+  const state = consolidateInventory(createState());
+  const count = (id, counted, role, before = products(state).stock, version = products(state).stockVersions.front) =>
+    recordCombinedCount(state, { id, productId: 'water', counted, before, version }, role, now);
+  assert.throws(() => count('STALE', 6, 'owner', 1), /ยอดเคลื่อนไหว/);
+  assert.equal(state.stockCounts.length, 0);
+  assert.equal(count('DRAFT', 4, 'staff').status, 'pending');
+  assert.equal(products(state).stock, 0);
+  assert.equal(count('OWNER', 5, 'owner').status, 'completed');
+  assert.equal(products(state).stock, 5);
+  assert.equal(state.stockAdjustments.at(-1).approvedBy, 'owner');
+});
+
+test('archive and restore preserve the product, barcode, movements and sale history', () => {
+  const state = createState();
+  receive(state, 'REC-ARCHIVE', [receiptItem(state, { quantity: 8, location: 'front' })]);
+  const item = products(state);
+  setProductArchived(state, item.id, true, 'staff', now);
+  assert.equal(isSellable(state, item), false);
+  assert.equal(item.stock, 8);
+  assert.equal(item.barcode, '001234');
+  assert.throws(() => sale(state, 'POS-ARCHIVED', 1), /ปิดการขาย/);
+  assert.equal(state.stockMovements.length, 1);
+  assert.equal(state.inventoryAudit.at(-1).after.isArchived, true);
+  setProductArchived(state, item.id, false, 'manager', now);
+  assert.equal(isSellable(state, item), true);
 });
