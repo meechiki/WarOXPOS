@@ -1762,6 +1762,37 @@ td {
   .tb-floor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* ===================== UNIFIED HUB TABS (TABLES & CHECK-IN) ===================== */
+.hub-tabs {
+  display: inline-flex;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 5px;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.hub-tab {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.hub-tab:hover { background: #f1f5f9; color: var(--text); }
+.hub-tab.active {
+  background: var(--blue);
+  color: #ffffff;
+}
+
 </style>
 </head>
 <body>
@@ -1861,7 +1892,7 @@ td {
             <span class="kbd">F2</span>
           </button>
           <button type="button" class="quick-btn checkin" id="btn-quick-checkin">
-            <span>ลูกค้าเข้า-ออก</span>
+            <span>โต๊ะและลูกค้า</span>
             <span class="kbd">F3</span>
           </button>
         </div>
@@ -2000,6 +2031,12 @@ td {
         </div>
       </div>
 
+      <!-- Unified 05+06 Hub Tabs -->
+      <div id="hub-tabs" class="hub-tabs" hidden>
+        <button type="button" class="hub-tab active" data-hub="tables">ผังโต๊ะ (8 โต๊ะ)</button>
+        <button type="button" class="hub-tab" data-hub="tags">ลงทะเบียน / ป้าย (01–50)</button>
+      </div>
+
       <!-- 05 Check-in / Check-out View -->
       <div id="checkin-view" class="view" hidden>
         <div class="ci-grid">
@@ -2130,9 +2167,8 @@ td {
 
   const NAV_ITEMS = [
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
-    { id: 'checkin', icon: '♙', label: 'ลูกค้าเข้า-ออก', title: 'ลูกค้าเข้า-ออก', sub: 'เลือกหลายป้ายพร้อมกัน จับเวลา และคิดค่าบริการ' },
+    { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
-    { id: 'tables', icon: '▦', label: 'จัดการโต๊ะ', title: 'จัดการโต๊ะ', sub: 'รองรับโต๊ะปกติ 7 โต๊ะ (8–12 คน) และ Private 1 ห้อง (8–10 คน)' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'หน้า 07 — กำลังพัฒนา' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'หน้า 08 — กำลังพัฒนา' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
@@ -3161,7 +3197,7 @@ td {
     const chips = ciSelected.map(t =>
       `<span class="sel-tag-chip">${String(t).padStart(2, '0')}<button type="button" data-unpick="${t}" aria-label="เอาออก">×</button></span>`
     ).join('');
-    const tableOpts = TABLES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+    const tableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === ciDefaultTable ? ' selected' : ''}>${t.label}</option>`).join('');
     const promoOpts = Object.entries(PROMOS)
       .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
       .join('');
@@ -3279,6 +3315,8 @@ td {
       `;
       card.querySelector('button').onclick = () => {
         if (members.length === 0) {
+          ciDefaultTable = t.id;
+          hubTab = 'tags';
           currentNav = 'checkin';
           renderNav();
           renderWorkspace();
@@ -3417,6 +3455,9 @@ td {
     $('tag-modal').hidden = false;
   }
 
+  let hubTab = 'tables'; // 'tables' | 'tags'
+  let ciDefaultTable = 'T01';
+
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
@@ -3425,14 +3466,21 @@ td {
     const isDash = currentNav === 'dashboard';
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
-    const isCi = currentNav === 'checkin';
-    const isTb = currentNav === 'tables';
+    const isHub = currentNav === 'checkin' || currentNav === 'tables';
+    const showTables = isHub && hubTab === 'tables';
+    const showTags = isHub && hubTab === 'tags';
+
+    $('hub-tabs').hidden = !isHub;
+    document.querySelectorAll('.hub-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.hub === hubTab);
+    });
+
     $('dashboard-view').hidden = !isDash;
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
-    $('checkin-view').hidden = !isCi;
-    $('tables-view').hidden = !isTb;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isCi || isTb;
+    $('tables-view').hidden = !showTables;
+    $('checkin-view').hidden = !showTags;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub;
 
     if (isDash) {
       renderDashboard();
@@ -3440,10 +3488,10 @@ td {
       renderSales();
     } else if (isPay) {
       renderPayment();
-    } else if (isCi) {
-      renderCheckin();
-    } else if (isTb) {
+    } else if (showTables) {
       renderTables();
+    } else if (showTags) {
+      renderCheckin();
     } else {
       $('placeholder-title').textContent = meta.title;
       $('placeholder-desc').textContent = `${meta.sub} — เราจะคุยรายละเอียดและทำหน้านี้ต่อเป็นลำดับถัดไปครับ`;
@@ -3931,6 +3979,13 @@ td {
 
   $('tag-modal').addEventListener('click', e => {
     if (e.target === $('tag-modal')) closeTagModal();
+  });
+
+  document.querySelectorAll('.hub-tab').forEach(btn => {
+    btn.onclick = () => {
+      hubTab = btn.dataset.hub;
+      renderWorkspace();
+    };
   });
 
   document.querySelectorAll('[data-pick]').forEach(btn => {
