@@ -1572,6 +1572,196 @@ td {
   .ci-grid { grid-template-columns: 1fr; overflow-y: auto; }
 }
 
+/* ===================== 06 TABLE MANAGEMENT ===================== */
+.tb-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tb-floor-wrap {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.tb-floor {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tb-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tb-card:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+
+.tb-card.pv {
+  background: #faf5ff;
+  border-color: #ddd6fe;
+}
+
+.tb-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.tb-card-head strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.tb-card-head small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tb-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0;
+}
+
+.tb-seats {
+  display: flex;
+  gap: 6px;
+}
+
+.tb-seat {
+  width: 14px;
+  height: 7px;
+  border-radius: 4px;
+  background: #cbd5e1;
+}
+
+.tb-seat.busy { background: #facc15; }
+.tb-seat.warn { background: #fb923c; }
+.tb-seat.pay { background: #f87171; }
+
+.tb-surface {
+  width: 78%;
+  height: 36px;
+  border-radius: 8px;
+  background: #64748b;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0.03em;
+}
+
+.tb-card.pv .tb-surface { background: #7c3aed; }
+
+.tb-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.tb-action-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  margin-top: auto;
+}
+
+.tb-action-btn.free {
+  background: var(--green-soft);
+  color: var(--green-dark);
+}
+
+.tb-action-btn.busy {
+  background: var(--yellow-soft);
+  color: var(--yellow-text);
+}
+
+.tb-action-btn.pv-free {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.tb-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 8px 0 12px;
+}
+
+.tb-member-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+}
+
+.tb-member-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--blue);
+  flex-shrink: 0;
+}
+
+.tb-member-info {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.tb-member-info small {
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.tb-move-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.tb-move-row select {
+  margin-top: 0;
+  padding: 9px 10px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 1100px) {
+  .tb-floor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 </style>
 </head>
 <body>
@@ -1849,7 +2039,34 @@ td {
         </div>
       </div>
 
-      <!-- Placeholder for pages 06-13 -->
+      <!-- 06 Table Management View -->
+      <div id="tables-view" class="view" hidden>
+        <div class="tb-kpi-grid">
+          <div class="kpi-card">
+            <span>โต๊ะปกติ</span>
+            <strong>7 โต๊ะ</strong>
+            <small>รองรับ 8–12 คนต่อโต๊ะ</small>
+          </div>
+          <div class="kpi-card">
+            <span>ห้อง Private</span>
+            <strong>1 ห้อง</strong>
+            <small>รองรับ 8–10 คน</small>
+          </div>
+          <div class="kpi-card">
+            <span>โต๊ะว่าง</span>
+            <strong id="tb-free-count">8 โต๊ะ</strong>
+            <small>พร้อมรับลูกค้า</small>
+          </div>
+        </div>
+        <div class="tb-floor-wrap">
+          <div class="tb-floor" id="tb-floor"></div>
+        </div>
+        <div class="checkout-banner" style="margin-top:0">
+          <span>เสริมที่นั่งได้ไม่ล็อกจำนวนคนตายตัว · กดโต๊ะที่มีลูกค้าเพื่อดูรายชื่อ ย้ายโต๊ะ หรือคิดเงินแยก/รวมได้</span>
+        </div>
+      </div>
+
+      <!-- Placeholder for pages 07-13 -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
           <h2 id="placeholder-title"></h2>
@@ -1915,7 +2132,7 @@ td {
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
     { id: 'checkin', icon: '♙', label: 'ลูกค้าเข้า-ออก', title: 'ลูกค้าเข้า-ออก', sub: 'เลือกหลายป้ายพร้อมกัน จับเวลา และคิดค่าบริการ' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
-    { id: 'tables', icon: '▦', label: 'จัดการโต๊ะ', title: 'จัดการโต๊ะ', sub: 'หน้า 06 — กำลังพัฒนา' },
+    { id: 'tables', icon: '▦', label: 'จัดการโต๊ะ', title: 'จัดการโต๊ะ', sub: 'รองรับโต๊ะปกติ 7 โต๊ะ (8–12 คน) และ Private 1 ห้อง (8–10 คน)' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'หน้า 07 — กำลังพัฒนา' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'หน้า 08 — กำลังพัฒนา' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
@@ -2998,6 +3215,208 @@ td {
     };
   }
 
+  // ---- 06 Table Management Rendering & Detail Modal ----
+  function tableCapacity(tableId) {
+    return tableId === 'PV01' ? { label: 'รองรับ 8–10 คน', max: 10, seatCount: 10 } : { label: 'รองรับ 8–12 คน', max: 12, seatCount: 8 };
+  }
+
+  function renderTables() {
+    const now = Date.now();
+    const sessions = Object.values(state.sessions);
+    let freeCount = 0;
+    const floor = $('tb-floor');
+    floor.innerHTML = '';
+
+    for (const t of TABLES) {
+      const cap = tableCapacity(t.id);
+      const members = sessions.filter(s => s.table === t.id).sort((a, b) => a.tag - b.tag);
+      const isPv = t.id === 'PV01';
+      if (members.length === 0) freeCount++;
+
+      const hasCheckout = members.some(s => effectiveStatus(s, now) === 'checkout');
+      const hasWarning = members.some(s => effectiveStatus(s, now) === 'warning');
+      const badgeClass = members.length === 0 ? 'free' : hasCheckout ? 'checkout' : hasWarning ? 'warning' : 'playing';
+      const badgeText = members.length === 0 ? 'ว่าง' : `${members.length} คน`;
+      const overCap = members.length > cap.max;
+
+      const topSeats = Math.ceil(cap.seatCount / 2);
+      const botSeats = Math.floor(cap.seatCount / 2);
+      const seatClass = idx => {
+        const m = members[idx];
+        if (!m) return '';
+        const st = effectiveStatus(m, now);
+        return st === 'checkout' ? ' pay' : st === 'warning' ? ' warn' : ' busy';
+      };
+
+      let topHtml = '';
+      for (let i = 0; i < topSeats; i++) topHtml += `<span class="tb-seat${seatClass(i)}"></span>`;
+      let botHtml = '';
+      for (let i = 0; i < botSeats; i++) botHtml += `<span class="tb-seat${seatClass(topSeats + i)}"></span>`;
+
+      const tagPills = members.length
+        ? members.map(m => `<span class="tag-pill ${effectiveStatus(m, now)}">${String(m.tag).padStart(2, '0')}</span>`).join('')
+        : `<small style="color:#94a3b8;font-size:11.5px">ไม่มีลูกค้า</small>`;
+
+      const card = document.createElement('div');
+      card.className = `tb-card${isPv ? ' pv' : ''}`;
+      card.innerHTML = `
+        <div class="tb-card-head">
+          <div>
+            <strong>${t.id}</strong>
+            <small>${cap.label}${overCap ? ' · เกินความจุปกติ' : ''}</small>
+          </div>
+          <span class="status-badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="tb-visual">
+          <div class="tb-seats">${topHtml}</div>
+          <div class="tb-surface">${t.id}</div>
+          <div class="tb-seats">${botHtml}</div>
+        </div>
+        <div class="tb-card-tags">${tagPills}</div>
+        <button type="button" class="tb-action-btn ${members.length === 0 ? (isPv ? 'pv-free' : 'free') : 'busy'}">
+          ${members.length === 0 ? 'ลงทะเบียนลูกค้า' : 'ดูลูกค้า / ย้ายโต๊ะ / คิดเงิน'}
+        </button>
+      `;
+      card.querySelector('button').onclick = () => {
+        if (members.length === 0) {
+          currentNav = 'checkin';
+          renderNav();
+          renderWorkspace();
+          showToast(`เลือกป้ายว่างเพื่อเริ่มโต๊ะ ${t.id}`);
+        } else {
+          openTableModal(t.id);
+        }
+      };
+      floor.append(card);
+    }
+
+    $('tb-free-count').textContent = `${freeCount} โต๊ะ`;
+  }
+
+  function openTableModal(tableId) {
+    const now = Date.now();
+    const members = Object.values(state.sessions)
+      .filter(s => s.table === tableId)
+      .sort((a, b) => a.tag - b.tag);
+    if (!members.length) {
+      closeTagModal();
+      renderTables();
+      return;
+    }
+
+    let picked = new Set(members.map(m => m.tag));
+    const moveOpts = TABLES
+      .filter(t => t.id !== tableId)
+      .map(t => `<option value="${t.id}">${t.label}</option>`)
+      .join('');
+
+    $('modal-title').textContent = `โต๊ะ ${tableId}`;
+    const badge = $('modal-status');
+    badge.className = 'status-badge playing';
+    badge.textContent = `${members.length} คน`;
+
+    const draw = () => {
+      const curNow = Date.now();
+      let selTotal = 0;
+      const rows = members.map(m => {
+        const { fee, elapsedMs } = calcFee(m, curNow);
+        const st = effectiveStatus(m, curNow);
+        const checked = picked.has(m.tag);
+        if (checked) selTotal += fee;
+        return `
+          <div class="tb-member-row">
+            <input type="checkbox" data-pick-tag="${m.tag}"${checked ? ' checked' : ''}>
+            <div class="tb-member-info">
+              <span class="tag-pill ${st}">${String(m.tag).padStart(2, '0')}</span>
+              <span class="mono-time">${formatDurationSec(elapsedMs)}</span>
+              <small>· ฿${fee}</small>
+            </div>
+            <button type="button" class="row-btn pay" data-pay-one="${m.tag}">ชำระ</button>
+          </div>
+        `;
+      }).join('');
+
+      $('modal-body').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
+          <span style="color:#64748b">ติ๊กเลือกเพื่อจ่ายรวม หรือย้ายโต๊ะพร้อมกัน</span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="row-btn" id="tb-sel-all">เลือกทั้งหมด</button>
+            <button type="button" class="row-btn" id="tb-sel-none">ล้าง</button>
+          </div>
+        </div>
+        <div class="tb-member-list">${rows}</div>
+        <div class="modal-info" style="margin-bottom:10px">
+          <div><span>ที่เลือก</span><strong>${picked.size} คน</strong></div>
+          <div><span>ยอดรวมที่เลือก</span><strong>฿${selTotal.toLocaleString('th-TH')}</strong></div>
+        </div>
+        <div class="tb-move-row">
+          <select id="tb-move-dest">${moveOpts}</select>
+          <button type="button" class="btn-primary" id="tb-move-btn"${picked.size ? '' : ' disabled'}>ย้ายที่เลือก</button>
+        </div>
+        <div class="modal-actions" style="margin-top:10px">
+          <button type="button" class="btn-green" id="tb-pay-sel"${picked.size ? '' : ' disabled'}>ชำระรวมที่เลือก (${picked.size} คน · ฿${selTotal.toLocaleString('th-TH')})</button>
+          <button type="button" class="btn-ghost" id="tb-close">ปิด</button>
+        </div>
+      `;
+
+      $('modal-body').querySelectorAll('[data-pick-tag]').forEach(cb => {
+        cb.onchange = () => {
+          const t = Number(cb.dataset.pickTag);
+          if (cb.checked) picked.add(t); else picked.delete(t);
+          draw();
+        };
+      });
+      $('modal-body').querySelectorAll('[data-pay-one]').forEach(btn => {
+        btn.onclick = () => {
+          const t = Number(btn.dataset.payOne);
+          const s = state.sessions[t];
+          if (!s) return;
+          const { fee } = calcFee(s, Date.now());
+          state.todaySales += fee;
+          delete state.sessions[t];
+          saveState(state);
+          showToast(`รับชำระป้าย ${String(t).padStart(2, '0')} จำนวน ฿${fee} เรียบร้อย`);
+          openTableModal(tableId);
+          renderTables();
+        };
+      });
+      $('tb-sel-all').onclick = () => { picked = new Set(members.map(m => m.tag)); draw(); };
+      $('tb-sel-none').onclick = () => { picked.clear(); draw(); };
+      $('tb-move-btn').onclick = () => {
+        if (!picked.size) return;
+        const dest = $('tb-move-dest').value;
+        for (const t of picked) {
+          if (state.sessions[t]) state.sessions[t].table = dest;
+        }
+        saveState(state);
+        showToast(`ย้าย ${picked.size} ป้าย จาก ${tableId} ไป ${dest} แล้ว (เวลาเริ่มเดิม)`);
+        closeTagModal();
+        renderTables();
+      };
+      $('tb-pay-sel').onclick = () => {
+        if (!picked.size) return;
+        let total = 0;
+        const count = picked.size;
+        const ts = Date.now();
+        for (const t of picked) {
+          const s = state.sessions[t];
+          if (!s) continue;
+          total += calcFee(s, ts).fee;
+          delete state.sessions[t];
+        }
+        state.todaySales += total;
+        saveState(state);
+        showToast(`รับชำระรวม ${count} คน จำนวน ฿${total.toLocaleString('th-TH')} เรียบร้อย`);
+        closeTagModal();
+        renderTables();
+      };
+      $('tb-close').onclick = closeTagModal;
+    };
+
+    draw();
+    $('tag-modal').hidden = false;
+  }
+
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
@@ -3007,11 +3426,13 @@ td {
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
     const isCi = currentNav === 'checkin';
+    const isTb = currentNav === 'tables';
     $('dashboard-view').hidden = !isDash;
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
     $('checkin-view').hidden = !isCi;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isCi;
+    $('tables-view').hidden = !isTb;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isCi || isTb;
 
     if (isDash) {
       renderDashboard();
@@ -3021,6 +3442,8 @@ td {
       renderPayment();
     } else if (isCi) {
       renderCheckin();
+    } else if (isTb) {
+      renderTables();
     } else {
       $('placeholder-title').textContent = meta.title;
       $('placeholder-desc').textContent = `${meta.sub} — เราจะคุยรายละเอียดและทำหน้านี้ต่อเป็นลำดับถัดไปครับ`;
