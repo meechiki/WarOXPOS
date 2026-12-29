@@ -3300,48 +3300,27 @@ td {
     const badge = $('modal-status');
     badge.className = 'status-badge warning';
     badge.textContent = 'สแกนสำเร็จ';
-    const prodOpts = state.products.map(p => `<option value="${p.id}">${p.name} (฿${p.price})</option>`).join('');
     const catOpts = state.categories.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
     $('modal-body').innerHTML = `
       <div class="modal-info" style="grid-template-columns:1fr">
         <div><span>รหัสที่สแกนได้</span><strong style="word-break:break-all;font-family:monospace">${code}</strong></div>
       </div>
-      <label class="field-label" style="margin-bottom:8px">ผูกกับสินค้าที่มีอยู่
-        <select id="sc-bind-prod">${prodOpts}</select>
+      <label class="field-label" style="margin-bottom:8px">ชื่อสินค้า
+        <input type="text" id="sc-new-name" placeholder="เช่น โค้กกระป๋อง">
       </label>
-      <button type="button" class="btn-primary" id="sc-bind-btn" style="width:100%;margin-bottom:14px">ผูกบาร์โค้ดและเพิ่มลงบิล</button>
-      <div style="border-top:1px solid var(--border);padding-top:12px">
-        <strong style="display:block;font-size:13px;margin-bottom:8px">หรือเพิ่มเป็นสินค้าใหม่ทันที</strong>
-        <label class="field-label" style="margin-bottom:8px">ชื่อสินค้า
-          <input type="text" id="sc-new-name" placeholder="เช่น โค้กกระป๋อง">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+        <label class="field-label" style="margin-bottom:0">ราคา (บาท)
+          <input type="number" id="sc-new-price" min="0" value="20">
         </label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-          <label class="field-label" style="margin-bottom:0">ราคา (บาท)
-            <input type="number" id="sc-new-price" min="0" value="20">
-          </label>
-          <label class="field-label" style="margin-bottom:0">หมวด
-            <select id="sc-new-cat">${catOpts}</select>
-          </label>
-        </div>
-        <button type="button" class="btn-green" id="sc-create-btn" style="width:100%">บันทึกสินค้าใหม่และเพิ่มลงบิล</button>
+        <label class="field-label" style="margin-bottom:0">หมวด
+          <select id="sc-new-cat">${catOpts}</select>
+        </label>
       </div>
       <div class="modal-actions">
+        <button type="button" class="btn-green" id="sc-create-btn">บันทึกสินค้าใหม่และเพิ่มลงบิล</button>
         <button type="button" class="btn-ghost" id="sc-close">ปิด</button>
       </div>
     `;
-    $('sc-bind-btn').onclick = () => {
-      const p = getProduct($('sc-bind-prod').value);
-      if (!p) return;
-      p.barcode = code;
-      saveState(state);
-      closeTagModal();
-      posQuery = '';
-      $('pos-search').value = '';
-      tryAddToCart(p);
-      renderSales();
-      playBeep(true);
-      showToast(`ผูกบาร์โค้ดกับ ${p.name} แล้ว`);
-    };
     $('sc-create-btn').onclick = () => {
       const name = $('sc-new-name').value.trim();
       const price = Math.max(0, Number($('sc-new-price').value) || 0);
