@@ -1,0 +1,1 @@
+import './globals.css'; export const metadata={title:'WAROX POS'}; export default function Layout({children}){return <html lang="th"><body>{children}</body></html>}
