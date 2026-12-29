@@ -949,6 +949,277 @@ td {
   .login-shell h1 { font-size: 32px; }
 }
 
+/* ===================== 03 POS (SALES) ===================== */
+.pos-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pos-search-wrap {
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.pos-search-wrap input {
+  margin-top: 0;
+  padding: 11px 14px;
+}
+
+.cat-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.cat-tab {
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cat-tab:hover { background: #e2e8f0; }
+.cat-tab.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.product-grid-wrap {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.product-card {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease;
+}
+
+.product-card:hover {
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.product-card.out {
+  opacity: 0.55;
+}
+
+.product-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+  background: #f1f5f9;
+}
+
+.product-thumb.drink { background: #e0f2fe; }
+.product-thumb.snack { background: #fef3c7; }
+.product-thumb.food { background: #fee2e2; }
+.product-thumb.card { background: #ede9fe; }
+
+.product-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.product-meta strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.product-meta .price {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--blue-dark);
+  margin: 2px 0;
+}
+
+.product-meta small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.product-meta small.low {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.product-meta small.out {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.acct-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: var(--muted);
+}
+
+.acct-badge.food {
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+
+.acct-badge.boardgame {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.bill-items {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.bill-empty {
+  text-align: center;
+  color: #94a3b8;
+  padding: 36px 12px;
+  font-size: 13.5px;
+}
+
+.qty-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qty-ctrl button {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f8fafc;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.qty-ctrl button:hover { background: #e2e8f0; }
+
+.qty-ctrl span {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.bill-summary {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-shrink: 0;
+}
+
+.bill-summary .count {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.bill-summary .total {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.bill-pay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  flex-shrink: 0;
+}
+
+.bill-pay-actions .btn-green,
+.bill-pay-actions .btn-primary,
+.bill-pay-actions .btn-ghost {
+  padding: 12px 14px;
+  font-size: 14.5px;
+}
+
+.bill-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.held-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.held-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+}
+
+.held-item strong { display: block; font-size: 13.5px; }
+.held-item small { display: block; font-size: 12px; color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .pos-grid { grid-template-columns: 1fr; overflow-y: auto; }
+}
+
 </style>
 </head>
 <body>
@@ -1095,7 +1366,49 @@ td {
         </div>
       </div>
 
-      <!-- Placeholder for pages 03-13 -->
+      <!-- 03 Sales (POS) View -->
+      <div id="sales-view" class="view" hidden>
+        <div class="pos-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>เลือกสินค้า</h3>
+              <span class="pill open"><span class="dot-live"></span>พร้อมสแกน</span>
+            </div>
+            <div class="pos-search-wrap">
+              <input id="pos-search" type="text" autocomplete="off" placeholder="สแกนบาร์โค้ด หรือพิมพ์ชื่อสินค้า...">
+            </div>
+            <div class="cat-tabs" id="pos-cats"></div>
+            <div class="product-grid-wrap">
+              <div class="product-grid" id="pos-products"></div>
+            </div>
+            <p class="card-foot-note">สินค้าไม่มีบาร์โค้ด: กดเลือกจากรายการ หรือสร้างบาร์โค้ดเพิ่มได้ในหน้าสต็อกสินค้า</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>บิลปัจจุบัน</h3>
+              <span class="acct-badge" id="bill-acct-badge">ยังไม่ระบุหมวด</span>
+            </div>
+            <div class="bill-items" id="bill-items"></div>
+            <div class="bill-summary">
+              <span class="count" id="bill-count">จำนวนสินค้า 0 ชิ้น</span>
+              <span class="total" id="bill-total">฿0</span>
+            </div>
+            <div class="bill-pay-actions">
+              <button type="button" class="btn-green" id="pos-pay-cash">เงินสด</button>
+              <button type="button" class="btn-primary" id="pos-pay-transfer">สแกนจ่าย / เงินโอน</button>
+              <button type="button" class="btn-ghost" id="pos-pay-mixed">ชำระแบบผสม</button>
+              <div class="bill-sub-actions">
+                <button type="button" class="btn-ghost" id="pos-hold">พักบิล</button>
+                <button type="button" class="btn-ghost" id="pos-clear">ล้างรายการ</button>
+              </div>
+              <button type="button" class="btn-ghost" id="pos-held-list" hidden>บิลที่พักไว้ (0)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Placeholder for pages 04-13 -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
           <h2 id="placeholder-title"></h2>
@@ -1160,7 +1473,7 @@ td {
   const NAV_ITEMS = [
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
     { id: 'checkin', icon: '♙', label: 'ลูกค้าเข้า-ออก', title: 'ลูกค้าเข้า-ออก', sub: 'หน้า 05 — กำลังพัฒนา' },
-    { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'หน้า 03 — กำลังพัฒนา' },
+    { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
     { id: 'tables', icon: '▦', label: 'จัดการโต๊ะ', title: 'จัดการโต๊ะ', sub: 'หน้า 06 — กำลังพัฒนา' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'หน้า 07 — กำลังพัฒนา' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'หน้า 08 — กำลังพัฒนา' },
@@ -1179,11 +1492,41 @@ td {
 
   const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
+  const ACCOUNT_LABEL = {
+    food: 'ขนม / เครื่องดื่ม',
+    boardgame: 'บอร์ดเกม / การ์ด'
+  };
+
+  const DEFAULT_CATEGORIES = [
+    { id: 'drink', label: 'เครื่องดื่ม', account: 'food', icon: '🥤' },
+    { id: 'snack', label: 'ขนม', account: 'food', icon: '🍿' },
+    { id: 'food', label: 'อาหาร', account: 'food', icon: '🍜' },
+    { id: 'card', label: 'การ์ด', account: 'boardgame', icon: '🃏' }
+  ];
+
+  const DEFAULT_PRODUCTS = [
+    { id: 'p-coke', name: 'โค้ก 640 มล.', category: 'drink', price: 20, stock: 12, lowThreshold: 6, barcode: '8851959132012' },
+    { id: 'p-water', name: 'น้ำเปล่า', category: 'drink', price: 10, stock: 9, lowThreshold: 10, barcode: '8851959100011' },
+    { id: 'p-oishi', name: 'โออิชิ', category: 'drink', price: 20, stock: 6, lowThreshold: 8, barcode: '8854698000010' },
+    { id: 'p-greentea', name: 'ชาเขียว', category: 'drink', price: 25, stock: 5, lowThreshold: 6, barcode: '8854698000027' },
+    { id: 'p-lays', name: 'เลย์ สาหร่าย', category: 'snack', price: 25, stock: 8, lowThreshold: 6, barcode: '8850718801015' },
+    { id: 'p-cookie', name: 'คุกกี้', category: 'snack', price: 30, stock: 11, lowThreshold: 5, barcode: '8850100100012' },
+    { id: 'p-choco', name: 'ช็อกโกแลต', category: 'snack', price: 25, stock: 7, lowThreshold: 5, barcode: '8850100200019' },
+    { id: 'p-mama', name: 'มาม่า', category: 'food', price: 20, stock: 10, lowThreshold: 6, barcode: '8850987101014' },
+    { id: 'p-sleeve', name: 'ซองใส่การ์ด', category: 'card', price: 80, stock: 4, lowThreshold: 5, barcode: '2000000000011' },
+    { id: 'p-booster', name: 'ซองการ์ดสุ่ม', category: 'card', price: 120, stock: 14, lowThreshold: 6, barcode: '2000000000028' }
+  ];
+
   function createSeedState() {
     const now = Date.now();
     return {
       todaySales: 5250,
       lowStockCount: 8,
+      categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
+      products: DEFAULT_PRODUCTS.map(p => ({ ...p })),
+      heldBills: [],
+      salesHistory: [],
+      billSeq: 128,
       sessions: {
         3: { tag: 3, table: 'T02', promo: 'general', startedAt: now - 135 * 60000, status: 'checkout' },
         7: { tag: 7, table: 'T02', promo: 'general', startedAt: now - 100 * 60000, status: 'playing' },
@@ -1200,7 +1543,18 @@ td {
       const raw = localStorage.getItem(STATE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && parsed.sessions) return parsed;
+        if (parsed && typeof parsed === 'object' && parsed.sessions) {
+          if (!Array.isArray(parsed.categories) || !parsed.categories.length) {
+            parsed.categories = DEFAULT_CATEGORIES.map(c => ({ ...c }));
+          }
+          if (!Array.isArray(parsed.products) || !parsed.products.length) {
+            parsed.products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
+          }
+          if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
+          if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
+          if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
+          return parsed;
+        }
       }
     } catch {}
     const seed = createSeedState();
@@ -1391,8 +1745,9 @@ td {
     $('kpi-playing-sub').textContent = checkoutList.length > 0
       ? `อีก ${checkoutList.length} คนรอชำระ`
       : 'ไม่มีรายการรอชำระ';
+    const lowStock = state.products.filter(p => p.stock <= p.lowThreshold).length;
     $('kpi-tables').textContent = `${freeTables} / ${TABLES.length}`;
-    $('kpi-stock').textContent = `${state.lowStockCount} รายการ`;
+    $('kpi-stock').textContent = `${lowStock} รายการ`;
 
     // 50 tag grid
     const grid = $('tag-grid');
@@ -1454,17 +1809,352 @@ td {
     }
   }
 
+  // ---- 03 Sales (POS) State & Rendering ----
+  let posCat = 'all';
+  let posQuery = '';
+  let cart = []; // [{ id, qty }]
+
+  function getCategory(catId) {
+    return state.categories.find(c => c.id === catId) || { id: catId, label: catId, account: 'food', icon: '📦' };
+  }
+
+  function getProduct(prodId) {
+    return state.products.find(p => p.id === prodId);
+  }
+
+  function getCartAccount() {
+    if (!cart.length) return null;
+    const p = getProduct(cart[0].id);
+    return p ? getCategory(p.category).account : null;
+  }
+
+  function getCartTotals() {
+    let count = 0;
+    let total = 0;
+    for (const item of cart) {
+      const p = getProduct(item.id);
+      if (!p) continue;
+      count += item.qty;
+      total += p.price * item.qty;
+    }
+    return { count, total };
+  }
+
+  function addItemDirect(prod) {
+    const existing = cart.find(i => i.id === prod.id);
+    const nextQty = existing ? existing.qty + 1 : 1;
+    if (nextQty > prod.stock) {
+      showToast(`สต็อก ${prod.name} คงเหลือ ${prod.stock} ชิ้น`);
+      return;
+    }
+    if (existing) existing.qty = nextQty;
+    else cart.push({ id: prod.id, qty: 1 });
+    renderBill();
+  }
+
+  function holdCurrentBill(silent) {
+    if (!cart.length) {
+      if (!silent) showToast('ยังไม่มีรายการในบิลปัจจุบัน');
+      return false;
+    }
+    const { total, count } = getCartTotals();
+    const acct = getCartAccount();
+    state.heldBills.unshift({
+      id: 'H' + Date.now(),
+      at: Date.now(),
+      account: acct,
+      total,
+      count,
+      items: cart.map(i => ({ ...i }))
+    });
+    cart = [];
+    saveState(state);
+    renderBill();
+    if (!silent) showToast('พักบิลเรียบร้อยแล้ว');
+    return true;
+  }
+
+  function openSplitAccountModal(prod, currentAcct, nextAcct) {
+    $('modal-title').textContent = 'ไม่สามารถรวมบิลข้ามหมวดได้';
+    const badge = $('modal-status');
+    badge.className = 'status-badge warning';
+    badge.textContent = 'แยกบิลอัตโนมัติ';
+    $('modal-body').innerHTML = `
+      <p style="margin:0 0 12px;font-size:14px;color:#334155;line-height:1.5">
+        บิลปัจจุบันเป็นหมวด <strong>${ACCOUNT_LABEL[currentAcct]}</strong>
+        แต่ <strong>${prod.name}</strong> อยู่ในหมวด <strong>${ACCOUNT_LABEL[nextAcct]}</strong>
+        (แยกกล่องเงินสดและบัญชีรับเงิน)
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="m-split-bill">พักบิลเดิมแล้วแยกบิลใหม่</button>
+        <button type="button" class="btn-ghost" id="m-split-cancel">ยกเลิกการเพิ่ม</button>
+      </div>
+    `;
+    $('m-split-bill').onclick = () => {
+      holdCurrentBill(true);
+      addItemDirect(prod);
+      closeTagModal();
+      showToast(`พักบิลเดิมแล้ว · เริ่มบิลใหม่ (${ACCOUNT_LABEL[nextAcct]})`);
+    };
+    $('m-split-cancel').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  }
+
+  function tryAddToCart(prod) {
+    if (!prod) return;
+    if (prod.stock <= 0) {
+      showToast(`สินค้า ${prod.name} หมดสต็อก`);
+      return;
+    }
+    const currentAcct = getCartAccount();
+    const nextAcct = getCategory(prod.category).account;
+    if (currentAcct && currentAcct !== nextAcct) {
+      openSplitAccountModal(prod, currentAcct, nextAcct);
+      return;
+    }
+    addItemDirect(prod);
+  }
+
+  function openHeldBillsModal() {
+    $('modal-title').textContent = `บิลที่พักไว้ (${state.heldBills.length})`;
+    const badge = $('modal-status');
+    badge.className = 'status-badge playing';
+    badge.textContent = 'รอคิดเงิน';
+    if (!state.heldBills.length) {
+      $('modal-body').innerHTML = `
+        <p style="color:#64748b;font-size:14px">ไม่มีบิลที่พักไว้</p>
+        <div class="modal-actions"><button type="button" class="btn-ghost" id="m-held-close">ปิด</button></div>
+      `;
+      $('m-held-close').onclick = closeTagModal;
+      $('tag-modal').hidden = false;
+      return;
+    }
+    const rows = state.heldBills.map((h, idx) => `
+      <div class="held-item">
+        <div>
+          <strong>${ACCOUNT_LABEL[h.account] || 'บิลทั่วไป'} · ฿${h.total}</strong>
+          <small>${h.count} ชิ้น · พักเมื่อ ${formatTime(h.at)} น.</small>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="row-btn" data-recall="${idx}">เรียกคืน</button>
+          <button type="button" class="row-btn pay" data-del="${idx}">ลบ</button>
+        </div>
+      </div>
+    `).join('');
+    $('modal-body').innerHTML = `
+      <div class="held-list">${rows}</div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="m-held-close">ปิด</button>
+      </div>
+    `;
+    $('modal-body').querySelectorAll('[data-recall]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.recall);
+        const picked = state.heldBills.splice(idx, 1)[0];
+        if (cart.length) holdCurrentBill(true);
+        cart = picked.items;
+        saveState(state);
+        closeTagModal();
+        renderBill();
+        showToast('เรียกคืนบิลที่พักไว้แล้ว');
+      };
+    });
+    $('modal-body').querySelectorAll('[data-del]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.del);
+        state.heldBills.splice(idx, 1);
+        saveState(state);
+        renderBill();
+        openHeldBillsModal();
+      };
+    });
+    $('m-held-close').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  }
+
+  function openQuickPayModal(method) {
+    if (!cart.length) {
+      showToast('กรุณาเพิ่มสินค้าก่อนชำระเงิน');
+      return;
+    }
+    const { total, count } = getCartTotals();
+    const acct = getCartAccount();
+    const methodLabel = method === 'cash' ? 'เงินสด' : method === 'transfer' ? 'สแกนจ่าย / เงินโอน' : 'ชำระแบบผสม';
+    $('modal-title').textContent = `ยืนยันชำระเงิน (${methodLabel})`;
+    const badge = $('modal-status');
+    badge.className = acct === 'boardgame' ? 'status-badge warning' : 'status-badge free';
+    badge.textContent = ACCOUNT_LABEL[acct] || '';
+    $('modal-body').innerHTML = `
+      <div class="modal-info">
+        <div><span>จำนวนสินค้า</span><strong>${count} ชิ้น</strong></div>
+        <div><span>ยอดสุทธิ</span><strong>฿${total}</strong></div>
+        <div style="grid-column:1 / -1"><span>กล่องเงินสด / บัญชีรับเงิน</span><strong style="font-size:13.5px">${ACCOUNT_LABEL[acct]}</strong></div>
+      </div>
+      <p style="margin:0;font-size:12.5px;color:#64748b">ขั้นตอนรับเงินทอน / QR / ตรวจยอด จะเพิ่มละเอียดในหน้า 04 ชำระเงิน</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-green" id="m-confirm-pay">ยืนยันรับเงิน ฿${total}</button>
+        <button type="button" class="btn-ghost" id="m-cancel-pay">ยกเลิก</button>
+      </div>
+    `;
+    $('m-confirm-pay').onclick = () => {
+      state.billSeq += 1;
+      for (const item of cart) {
+        const p = getProduct(item.id);
+        if (p) p.stock = Math.max(0, p.stock - item.qty);
+      }
+      state.todaySales += total;
+      const u = localStorage.getItem(SESSION_KEY) || 'staff';
+      state.salesHistory.unshift({
+        id: `POS-${String(state.billSeq).padStart(5, '0')}`,
+        at: Date.now(),
+        account: acct,
+        method,
+        total,
+        count,
+        by: (ROLES[u] && ROLES[u].name) || u,
+        items: cart.map(i => ({ ...i }))
+      });
+      cart = [];
+      saveState(state);
+      closeTagModal();
+      renderSales();
+      showToast(`รับชำระเรียบร้อย · ฿${total} (${ACCOUNT_LABEL[acct]})`);
+    };
+    $('m-cancel-pay').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  }
+
+  function renderBill() {
+    const acct = getCartAccount();
+    const badge = $('bill-acct-badge');
+    if (acct) {
+      badge.className = `acct-badge ${acct}`;
+      badge.textContent = ACCOUNT_LABEL[acct];
+    } else {
+      badge.className = 'acct-badge';
+      badge.textContent = 'ยังไม่ระบุหมวด';
+    }
+
+    const wrap = $('bill-items');
+    if (!cart.length) {
+      wrap.innerHTML = `<div class="bill-empty">ยังไม่มีสินค้าในบิล<br>กดเลือกสินค้าหรือสแกนบาร์โค้ด</div>`;
+    } else {
+      const rows = cart.map(item => {
+        const p = getProduct(item.id);
+        if (!p) return '';
+        return `
+          <tr>
+            <td><strong>${p.name}</strong><br><small style="color:#94a3b8">฿${p.price}</small></td>
+            <td>
+              <div class="qty-ctrl">
+                <button type="button" data-dec="${p.id}">−</button>
+                <span>${item.qty}</span>
+                <button type="button" data-inc="${p.id}">+</button>
+              </div>
+            </td>
+            <td style="text-align:right;font-weight:700">฿${p.price * item.qty}</td>
+          </tr>
+        `;
+      }).join('');
+      wrap.innerHTML = `<table><thead><tr><th>สินค้า</th><th>จำนวน</th><th style="text-align:right">รวม</th></tr></thead><tbody>${rows}</tbody></table>`;
+      wrap.querySelectorAll('[data-dec]').forEach(btn => {
+        btn.onclick = () => {
+          const item = cart.find(i => i.id === btn.dataset.dec);
+          if (!item) return;
+          item.qty -= 1;
+          if (item.qty <= 0) cart = cart.filter(i => i.id !== btn.dataset.dec);
+          renderBill();
+        };
+      });
+      wrap.querySelectorAll('[data-inc]').forEach(btn => {
+        btn.onclick = () => {
+          const p = getProduct(btn.dataset.inc);
+          if (p) addItemDirect(p);
+        };
+      });
+    }
+
+    const { count, total } = getCartTotals();
+    $('bill-count').textContent = `จำนวนสินค้า ${count} ชิ้น`;
+    $('bill-total').textContent = `฿${total.toLocaleString('th-TH')}`;
+
+    const heldBtn = $('pos-held-list');
+    if (state.heldBills.length > 0) {
+      heldBtn.hidden = false;
+      heldBtn.textContent = `บิลที่พักไว้ (${state.heldBills.length})`;
+    } else {
+      heldBtn.hidden = true;
+    }
+  }
+
+  function renderSales() {
+    // Category tabs
+    const catsWrap = $('pos-cats');
+    catsWrap.innerHTML = '';
+    const allTabs = [{ id: 'all', label: 'ทั้งหมด' }, ...state.categories];
+    for (const c of allTabs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cat-tab' + (posCat === c.id ? ' active' : '');
+      b.textContent = c.label;
+      b.onclick = () => {
+        posCat = c.id;
+        renderSales();
+      };
+      catsWrap.append(b);
+    }
+
+    // Filtered products
+    const q = posQuery.trim().toLowerCase();
+    const list = state.products.filter(p => {
+      if (posCat !== 'all' && p.category !== posCat) return false;
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.includes(q));
+    });
+
+    const grid = $('pos-products');
+    grid.innerHTML = '';
+    if (!list.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:36px 8px">ไม่พบสินค้าที่ค้นหา</div>`;
+    } else {
+      for (const p of list) {
+        const cat = getCategory(p.category);
+        const stockClass = p.stock <= 0 ? 'out' : p.stock <= p.lowThreshold ? 'low' : '';
+        const stockText = p.stock <= 0 ? 'หมดสต็อก' : `เหลือ ${p.stock} ชิ้น`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `product-card${p.stock <= 0 ? ' out' : ''}`;
+        b.innerHTML = `
+          <div class="product-thumb ${p.category}">${cat.icon || '📦'}</div>
+          <div class="product-meta">
+            <strong>${p.name}</strong>
+            <span class="price">฿${p.price}</span>
+            <small class="${stockClass}">${stockText}</small>
+          </div>
+        `;
+        b.onclick = () => tryAddToCart(p);
+        grid.append(b);
+      }
+    }
+
+    renderBill();
+  }
+
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
     $('page-sub').textContent = meta.sub;
 
     const isDash = currentNav === 'dashboard';
+    const isSales = currentNav === 'sales';
     $('dashboard-view').hidden = !isDash;
-    $('placeholder-view').hidden = isDash;
+    $('sales-view').hidden = !isSales;
+    $('placeholder-view').hidden = isDash || isSales;
 
     if (isDash) {
       renderDashboard();
+    } else if (isSales) {
+      renderSales();
     } else {
       $('placeholder-title').textContent = meta.title;
       $('placeholder-desc').textContent = `${meta.sub} — เราจะคุยรายละเอียดและทำหน้านี้ต่อเป็นลำดับถัดไปครับ`;
@@ -1631,7 +2321,7 @@ td {
       currentNav = 'sales';
       renderNav();
       renderWorkspace();
-      showToast('เปิดหน้าขายสินค้า (F2)');
+      $('pos-search').focus();
     } else if (e.key === 'F3') {
       e.preventDefault();
       currentNav = 'checkin';
@@ -1665,6 +2355,46 @@ td {
     currentNav = 'sales';
     renderNav();
     renderWorkspace();
+    $('pos-search').focus();
+  };
+
+  $('pos-search').addEventListener('input', e => {
+    posQuery = e.target.value;
+    renderSales();
+  });
+
+  $('pos-search').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = posQuery.trim().toLowerCase();
+    if (!q) return;
+    const exact = state.products.find(p => p.barcode === q);
+    if (exact) {
+      tryAddToCart(exact);
+      posQuery = '';
+      $('pos-search').value = '';
+      renderSales();
+      return;
+    }
+    const matches = state.products.filter(p => p.name.toLowerCase().includes(q));
+    if (matches.length === 1) {
+      tryAddToCart(matches[0]);
+      posQuery = '';
+      $('pos-search').value = '';
+      renderSales();
+    }
+  });
+
+  $('pos-pay-cash').onclick = () => openQuickPayModal('cash');
+  $('pos-pay-transfer').onclick = () => openQuickPayModal('transfer');
+  $('pos-pay-mixed').onclick = () => openQuickPayModal('mixed');
+  $('pos-hold').onclick = () => holdCurrentBill(false);
+  $('pos-held-list').onclick = openHeldBillsModal;
+  $('pos-clear').onclick = () => {
+    if (!cart.length) return;
+    cart = [];
+    renderBill();
+    showToast('ล้างรายการในบิลแล้ว');
   };
 
   $('btn-quick-checkin').onclick = () => {
