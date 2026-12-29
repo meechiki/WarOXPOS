@@ -30,3 +30,14 @@ The GitHub Pages demo runs from `index.html`. Run it locally with `python3 -m ht
 ## Proposed stack
 Next.js, TypeScript, Tailwind, Firebase Auth, Firestore and Cloud Functions. Separate from WarOXGuide.
 Pending: real stock/barcodes, approval thresholds, K SHOP API access, production configuration. Pilot alongside Sheets before cutover.
+
+## Inventory demo
+
+Open **สต็อกสินค้า** for the catalog, receiving, transfers, stock counts/adjustments, and history. Existing POS stock migrates to the front store as opening stock. Legacy products carry a zero starting cost because the previous demo did not record purchase costs. No historical receipt is rewritten.
+
+- Receiving uses the product's base unit and saves a snapshot of the receiving unit, conversion factor and cost. For example, 3 cases at 24 units per case add 72 base units. Weighted average cost is shared between locations. If either opening location is negative, receiving records the discrepancy and retains the previous average until stock has been reviewed.
+- Front-store sales record a movement, price, and unit cost only after payment. A staff confirmation is required before selling an insufficient quantity. Inventory blocks checkout that would require stock from a known expired lot. The demo assigns eligible lots in expiry order and staff verify the actual item. It does not scan an individual item's lot at checkout.
+- A stock count saves the balance and movement version before counting. A later movement requires restarting that count. An adjustment threshold starts unset. Owner and IT Administrator can configure it under **ตรวจนับและปรับสต็อก**. Above-threshold or unset adjustments require review. A stock return references a sale movement and records the items physically returned. The prototype does not issue refunds.
+- Use synthetic data. Images and receiving or adjustment evidence stay in browser storage. JPEG, PNG, WebP, GIF, and PDF evidence is capped at 400 KB per file. Product images use the same limit. Browser storage quotas and Web Locks apply.
+- Catalog import accepts CSV or the first worksheet of XLSX, including files exported from Google Sheets. Required headers are `sku`, `name`, `category`, `price`, and `baseUnit`. A category must already exist. Optional headers include `id`, `barcode`, `averageCost`, `stock`, `reserveStock`, `conversions`, `lowThreshold`, `expiryAlertDays`, and `isActive`. Enter base quantities as whole numbers and conversions as `ลัง=24; แพ็ก=6`. Opening movements are created for accepted positive quantities. Existing products and duplicate IDs, SKUs, or barcodes are not overwritten.
+- The catalog and movement tables export filtered records as CSV. Internal barcodes are printable as Code 128 labels. Use a scanner configured for Code 128 to scan those labels.

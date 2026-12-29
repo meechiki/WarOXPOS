@@ -1034,7 +1034,7 @@ td {
 }
 
 .product-card.out {
-  opacity: 0.55;
+  border-color: #fecaca;
 }
 
 .product-thumb {
@@ -1828,6 +1828,7 @@ td {
 
 </style>
   <link rel="stylesheet" href="./src/ui/membership.css">
+  <link rel="stylesheet" href="./src/ui/inventory.css">
 </head>
 <body>
   <!-- ===================== 01 LOGIN ===================== -->
@@ -1916,7 +1917,7 @@ td {
           <div class="kpi-card">
             <span>สินค้าใกล้หมด</span>
             <strong id="kpi-stock">0 รายการ</strong>
-            <small>ตรวจสอบสต็อก</small>
+            <div class="inventory-dash-alerts" id="dashboard-stock-alerts"></div>
           </div>
         </div>
 
@@ -2057,6 +2058,7 @@ td {
               <button type="button" class="pay-tab" data-method="mixed">ผสม</button>
             </div>
             <p class="members-payment-note" id="pay-progress" hidden></p>
+            <div id="pay-stock-warning" hidden></div>
             <div class="pay-panel" id="pay-panel"></div>
             <div class="pay-confirm-wrap">
               <button type="button" class="btn-green" id="pay-confirm-btn">ยืนยันรับเงิน</button>
@@ -2178,6 +2180,8 @@ td {
         </div>
       </div>
 
+      <div id="inventory-view" class="view" hidden></div>
+
       <!-- Later modules -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
@@ -2209,9 +2213,13 @@ td {
 
   <script type="module">
 import {
-  initializeMembership, packageDefinitions, reservePass, cancelPass, completePass, sellPass
+  initializeMembership, packageDefinitions, reservePass, cancelPass, completePass, sellPass, shopDateTime
 } from './src/domain/membership.mjs';
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
+import { createInventoryUI } from './src/ui/inventory.mjs';
+import {
+  initializeInventory, inventorySummary, isSellable, recordInventorySale, saleAvailability, saveProduct
+} from './src/domain/inventory.mjs';
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -2250,7 +2258,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
-    { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'หน้า 08 — กำลังพัฒนา' },
+    { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดหน้าร้านและคลังสำรอง รับสินค้า ย้ายสต็อก และตรวจนับ' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
     { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
@@ -2327,11 +2335,11 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return initializeMembership(parsed);
+          return initializeInventory(initializeMembership(parsed));
         }
       }
     } catch {}
-    return initializeMembership(createSeedState());
+    return initializeInventory(initializeMembership(createSeedState()));
   }
 
   function currentRole() {
@@ -2473,6 +2481,10 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     getState: () => state, getRole: currentRole, transact, showToast,
     buyPass: startPassPayment, closeModal: closeTagModal, roles: ROLES
   });
+  const inventory = createInventoryUI({
+    getState: () => state, getRole: currentRole, transact, showToast,
+    closeModal: closeTagModal, roles: ROLES, normalizeBarcode: normalizeInventoryBarcode
+  });
 
   function showToast(msg) {
     const el = $('toast');
@@ -2613,9 +2625,21 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     $('kpi-playing-sub').textContent = checkoutList.length > 0
       ? `อีก ${checkoutList.length} คนรอชำระ`
       : 'ไม่มีรายการรอชำระ';
-    const lowStock = state.products.filter(p => p.stock <= p.lowThreshold).length;
+    const stock = inventorySummary(state, shopDateTime(now).date);
     $('kpi-tables').textContent = `${freeTables} / ${TABLES.length}`;
-    $('kpi-stock').textContent = `${lowStock} รายการ`;
+    $('kpi-stock').textContent = `${stock.low} รายการ`;
+    const filters = { low: 'ใกล้หมด', out: 'หมด', negative: 'ติดลบ', expiring: 'ใกล้หมดอายุ', pending: 'รออนุมัติ' };
+    const alerts = $('dashboard-stock-alerts');
+    alerts.innerHTML = Object.entries(filters).map(([key, label]) =>
+      `<button class="row-btn" type="button" data-stock-alert="${key}">${label} ${stock[key]}</button>`).join('');
+    alerts.querySelectorAll('button').forEach(button => {
+      button.onclick = () => {
+        currentNav = 'stock';
+        renderWorkspace();
+        renderNav();
+        inventory.jump(button.dataset.stockAlert);
+      };
+    });
 
     // 50 tag grid
     const grid = $('tag-grid');
@@ -2712,12 +2736,11 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
 
   function addItemDirect(prod) {
     const existing = cart.find(i => i.id === prod.id);
-    const nextQty = existing ? existing.qty + 1 : 1;
-    if (nextQty > prod.stock) {
-      showToast(`สต็อก ${prod.name} คงเหลือ ${prod.stock} ชิ้น`);
+    if (!isSellable(state, prod)) {
+      showToast(prod.name + ' ถูกปิดการขาย');
       return;
     }
-    if (existing) existing.qty = nextQty;
+    if (existing) existing.qty++;
     else cart.push({ id: prod.id, qty: 1 });
     renderBill();
   }
@@ -2832,8 +2855,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
 
   function tryAddToCart(prod) {
     if (!prod) return;
-    if (prod.stock <= 0) {
-      showToast(`สินค้า ${prod.name} หมดสต็อก`);
+    if (!isSellable(state, prod)) {
+      showToast(prod.name + ' ถูกปิดการขาย');
       return;
     }
     const currentAcct = getCartAccount();
@@ -2928,6 +2951,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
   let payTransferConfirmed = false;
   let specialPayment = null;
   let confirmingPayment = false;
+  let acknowledgedStock = '';
+  let regularQuote = null;
 
   const ACCOUNT_BOX_TEXT = {
     food: 'หมวดขนม / เครื่องดื่ม: ใช้กล่องเงินสดและบัญชีที่ 2 เท่านั้น',
@@ -2943,8 +2968,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     return `<ul class="members-extra-list">${(session.extras ?? []).map(item => `
       <li><span>${html(getProduct(item.id)?.name || item.id)} × ${item.qty}</span>
         <button class="row-btn" type="button" data-extra-remove="${html(item.id)}" aria-label="ลดจำนวน ${html(getProduct(item.id)?.name || item.id)}">−</button></li>`).join('')}</ul>
-      <label class="field-label">เลือกสินค้า<select id="session-extra-product">${state.products.map(product =>
-        `<option value="${html(product.id)}"${product.stock > 0 ? '' : ' disabled'}>${html(product.name)} · ฿${product.price}</option>`).join('')}</select></label>
+      <label class="field-label">เลือกสินค้า<select id="session-extra-product">${state.products.filter(product => isSellable(state, product)).map(product =>
+        `<option value="${html(product.id)}">${html(product.name)} · ฿${product.price} · หน้าร้าน ${product.stock}</option>`).join('')}</select></label>
       <button type="button" class="row-btn" id="session-extra-add">เพิ่มสินค้า</button>`;
   }
 
@@ -2955,7 +2980,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       const product = next.products.find(item => item.id === id);
       const current = session.extras.find(item => item.id === id);
       const qty = (current?.qty ?? 0) + amount;
-      if (amount > 0 && (!product || qty > product.stock)) throw new Error('สินค้าในสต็อกไม่พอ');
+      if (amount > 0 && !isSellable(next, product)) throw new Error('สินค้านี้ถูกปิดการขาย');
       if (qty <= 0) session.extras = session.extras.filter(item => item.id !== id);
       else if (current) current.qty = qty;
       else session.extras.push({ id, qty });
@@ -2975,7 +3000,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     return items.map(item => {
       const product = next.products.find(entry => entry.id === item.id);
       const category = product && next.categories.find(entry => entry.id === product.category);
-      if (!product || item.qty > product.stock) throw new Error(`สต็อก ${product?.name || item.id} ไม่พอ กรุณาแก้ไขรายการ`);
+      if (!isSellable(next, product)) throw new Error(`${product?.name || item.id} ถูกปิดการขาย กรุณาแก้ไขรายการ`);
       return { ...item, name: product.name, price: product.price, account: category?.account || 'food', kind: 'product' };
     });
   }
@@ -3007,6 +3032,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
   function beginSpecialPayment(intent) {
     closeTagModal();
     specialPayment = { ...intent, from: currentNav, confirmed: [] };
+    acknowledgedStock = '';
     setPaymentMethod('cash');
     currentNav = 'payment';
     renderNav();
@@ -3078,18 +3104,56 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       (payCashInput === total || payTransferConfirmed);
   }
 
-  function createReceipt(next, group, confirmation) {
+  function stockNotices(next, lines) {
+    const date = shopDateTime(Date.now()).date;
+    const expiryNotes = [];
+    const warnings = lines.filter(line => line.kind === 'product').flatMap(line => {
+      const product = next.products.find(item => item.id === line.id);
+      if (!isSellable(next, product)) return [{ ...line, blocked: true, reason: 'ปิดการขาย' }];
+      const result = saleAvailability(next, product, line.qty, date);
+      if (result.expired && !result.blocked) expiryNotes.push(line.name);
+      return result.short ? [{ ...line, ...result,
+        reason: result.blocked ? 'มีล็อตหมดอายุและจำนวนที่ขายได้ไม่พอ' : `หน้าร้านเหลือ ${result.eligible} · ต้องการ ${line.qty}` }] : [];
+    });
+    return { warnings, expiryNotes, blocked: warnings.some(line => line.blocked), key: warnings.length ? JSON.stringify(warnings) : '' };
+  }
+
+  function paymentStockLines() {
+    return specialPayment ? specialPayment.groups.flatMap(group => group.lines) : regularQuote ?? [];
+  }
+
+  function renderPaymentStockWarning() {
+    const { warnings, expiryNotes, blocked, key } = stockNotices(state, paymentStockLines());
+    const box = $('pay-stock-warning');
+    box.hidden = !warnings.length && !expiryNotes.length;
+    const warningHtml = warnings.length ? `<div class="inventory-problem"><strong>${blocked ? 'ตรวจสอบรายการก่อนชำระเงิน' : 'สต็อกหน้าร้านไม่พอ'}</strong>
+      <ul>${warnings.map(line => `<li>${html(line.name)} · ${html(line.reason)}</li>`).join('')}</ul>
+      ${blocked ? '' : `<label class="check-row"><input type="checkbox" id="pay-stock-ack"${key === acknowledgedStock ? ' checked' : ''}>
+        ยืนยันว่ามีสินค้าจริงและให้บันทึกยอดติดลบ</label>`}</div>` : '';
+    box.innerHTML = warningHtml + (expiryNotes.length ?
+      `<p class="inventory-note">ตรวจวันหมดอายุบนสินค้า ${html(expiryNotes.join(', '))} และหยิบล็อตที่ยังขายได้ซึ่งหมดอายุก่อน (FEFO)</p>` : '');
+    if ($('pay-stock-ack')) $('pay-stock-ack').onchange = event => {
+      acknowledgedStock = event.target.checked ? key : '';
+      updatePayConfirmState(paymentGroup().total);
+    };
+  }
+
+  function requireStockAuthorization(next, lines) {
+    const { blocked, key } = stockNotices(next, lines);
+    if (blocked || (key && key !== acknowledgedStock)) throw new Error('สต็อกเปลี่ยนแล้ว กรุณาตรวจคำเตือนก่อนยืนยัน');
+    return Boolean(key);
+  }
+
+  function createReceipt(next, group, confirmation, allowShort = false) {
     next.billSeq++;
     const { account, lines, total, category } = group;
     const role = currentRole();
-    for (const line of lines) {
-      if (line.kind === 'product') next.products.find(product => product.id === line.id).stock -= line.qty;
-    }
     const receipt = {
       id: `POS-${String(next.billSeq).padStart(5, '0')}`, at: Date.now(), account, category,
       total, count: lines.reduce((count, line) => count + line.qty, 0), by: ROLES[role].name,
       items: lines, ...confirmation
     };
+    recordInventorySale(next, lines, receipt, role, allowShort);
     next.todaySales += total;
     next.salesHistory.unshift(receipt);
     return receipt;
@@ -3106,7 +3170,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     if (currentNav !== 'payment' || confirmingPayment || (!specialPayment && !cart.length)) return;
     const pending = specialPayment;
     const { total } = paymentGroup();
-    if (!paymentReady(total)) return;
+    if ($('pay-confirm-btn').disabled || !paymentReady(total)) return;
     const confirmation = paymentConfirmation(total);
 
     if (pending && pending.confirmed.length < pending.groups.length - 1) {
@@ -3126,7 +3190,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
           const fresh = checkoutGroups(next, pending.references, pending.quotedAt);
           if (JSON.stringify(fresh) !== JSON.stringify(pending.groups)) throw new Error('ยอดหรือรายการเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
           const confirmations = [...pending.confirmed, confirmation];
-          const saved = fresh.map((group, index) => createReceipt(next, { ...group, category: 'Checkout' }, confirmations[index]));
+          const allowShort = requireStockAuthorization(next, fresh.flatMap(group => group.lines));
+          const saved = fresh.map((group, index) => createReceipt(next, { ...group, category: 'Checkout' }, confirmations[index], allowShort));
           for (const reference of pending.references) {
             const session = requireSession(next, reference);
             if (session.passUsageId) completePass(next, session, currentRole(), Date.now());
@@ -3141,10 +3206,12 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
         }
         const lines = productLines(next, items);
         const account = lines[0].account;
-        if (lineTotal(lines) !== total || lines.some(line => line.account !== account) || account !== paymentGroup().account) {
+        if (JSON.stringify(lines) !== JSON.stringify(regularQuote) || lineTotal(lines) !== total ||
+            lines.some(line => line.account !== account) || account !== paymentGroup().account) {
           throw new Error('ยอดหรือหมวดสินค้าเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
         }
-        return [createReceipt(next, { account, lines, total, category: 'Sales' }, confirmation)];
+        const allowShort = requireStockAuthorization(next, lines);
+        return [createReceipt(next, { account, lines, total, category: 'Sales' }, confirmation, allowShort)];
       });
       if (!pending) cart = [];
       specialPayment = null;
@@ -3155,6 +3222,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       showToast(`เสร็จสิ้น · ฿${paid.toLocaleString('th-TH')}`);
       openReceiptModal(receipts, pending);
     } catch (error) {
+      state = loadState();
+      if (currentNav === 'payment') renderPaymentStockWarning();
       showToast(error.message);
     } finally {
       confirmingPayment = false;
@@ -3167,7 +3236,15 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       showToast('กรุณาเพิ่มสินค้าก่อนชำระเงิน');
       return;
     }
+    try {
+      regularQuote = productLines(state, cart);
+      if (new Set(regularQuote.map(line => line.account)).size > 1) throw new Error('หมวดสินค้าเปลี่ยนแล้ว กรุณาแยกบัญชีก่อนชำระ');
+    } catch (error) {
+      showToast(error.message);
+      return;
+    }
     specialPayment = null;
+    acknowledgedStock = '';
     setPaymentMethod(method || 'cash');
     currentNav = 'payment';
     renderNav();
@@ -3179,7 +3256,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     const multiple = specialPayment && specialPayment.confirmed.length < specialPayment.groups.length - 1;
     btn.textContent = total === 0 && specialPayment ? 'ยืนยันเช็กเอาต์ ฿0' : `ยืนยันรับเงิน ฿${total.toLocaleString('th-TH')}`;
     if (multiple) btn.textContent = total === 0 ? 'ไปยังบัญชีถัดไป' : btn.textContent + ' และไปต่อ';
-    btn.disabled = confirmingPayment || !paymentReady(total);
+    const stock = stockNotices(state, paymentStockLines());
+    btn.disabled = confirmingPayment || stock.blocked || (stock.key && stock.key !== acknowledgedStock) || !paymentReady(total);
   }
 
   function renderPayPanel() {
@@ -3322,6 +3400,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     $('pay-cashier').textContent = cashier;
     $('pay-time').textContent = `${formatTime(Date.now())} น.`;
 
+    renderPaymentStockWarning();
     renderPayPanel();
   }
 
@@ -3388,12 +3467,14 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
         if (!p) return '';
         return `
           <tr>
-            <td><strong>${p.name}</strong><br><small style="color:#94a3b8">฿${p.price}</small></td>
+            <td><strong>${html(p.name)}</strong><br><small style="color:#64748b">฿${p.price}</small>
+              ${saleAvailability(state, p, item.qty, shopDateTime(Date.now()).date).short ?
+                '<br><small class="inventory-problem">ตรวจสอบสต็อกหน้าร้าน</small>' : ''}</td>
             <td>
               <div class="qty-ctrl">
-                <button type="button" data-dec="${p.id}">−</button>
+                <button type="button" data-dec="${html(p.id)}">−</button>
                 <span>${item.qty}</span>
-                <button type="button" data-inc="${p.id}">+</button>
+                <button type="button" data-inc="${html(p.id)}">+</button>
               </div>
             </td>
             <td style="text-align:right;font-weight:700">฿${p.price * item.qty}</td>
@@ -3438,7 +3519,9 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     // Category tabs
     const catsWrap = $('pos-cats');
     catsWrap.innerHTML = '';
-    const allTabs = [{ id: 'all', label: 'ทั้งหมด' }, ...state.categories];
+    const activeCategories = state.categories.filter(category => category.isActive).sort((a,b) => a.sortOrder - b.sortOrder);
+    if (posCat !== 'all' && !activeCategories.some(category => category.id === posCat)) posCat = 'all';
+    const allTabs = [{ id: 'all', label: 'ทั้งหมด' }, ...activeCategories];
     for (const c of allTabs) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3454,9 +3537,9 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     // Filtered products
     const q = posQuery.trim().toLowerCase();
     const list = state.products.filter(p => {
-      if (posCat !== 'all' && p.category !== posCat) return false;
+      if (!isSellable(state, p) || (posCat !== 'all' && p.category !== posCat)) return false;
       if (!q) return true;
-      return p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.includes(q));
+      return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q);
     });
 
     const grid = $('pos-products');
@@ -3467,14 +3550,16 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       for (const p of list) {
         const cat = getCategory(p.category);
         const stockClass = p.stock <= 0 ? 'out' : p.stock <= p.lowThreshold ? 'low' : '';
-        const stockText = p.stock <= 0 ? 'หมดสต็อก' : `เหลือ ${p.stock} ชิ้น`;
+        const available = saleAvailability(state, p, 1, shopDateTime(Date.now()).date);
+        const stockText = available.blocked ? 'ตรวจสอบล็อตหมดอายุ' : available.expired ? `ขายได้ ${available.eligible} · ตรวจล็อต` : p.stock < 0 ? `ติดลบ ${p.stock}` :
+          p.stock === 0 ? (p.reserveStock > 0 ? 'เติมจากคลังสำรอง' : 'หน้าร้านหมด') : `หน้าร้าน ${p.stock} ${p.baseUnit}`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `product-card${p.stock <= 0 ? ' out' : ''}`;
         b.innerHTML = `
-          <div class="product-thumb ${p.category}">${cat.icon || '📦'}</div>
+          <div class="product-thumb ${html(p.category)}">${p.image ? `<img src="${html(p.image)}" alt="">` : html(cat.icon || '📦')}</div>
           <div class="product-meta">
-            <strong>${p.name}</strong>
+            <strong>${html(p.name)}</strong>
             <span class="price">฿${p.price}</span>
             <small class="${stockClass}">${stockText}</small>
           </div>
@@ -3812,11 +3897,12 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
     const isMembers = currentNav === 'members';
+    const isInventory = currentNav === 'stock';
     if (!isPay) specialPayment = null;
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('.hub-tab').forEach(btn => {
@@ -3827,14 +3913,17 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
     $('members-view').hidden = !isMembers;
+    $('inventory-view').hidden = !isInventory;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory;
 
     if (isDash) {
       renderDashboard();
     } else if (isSales) {
       renderSales();
+    } else if (isInventory) {
+      inventory.render();
     } else if (isMembers) {
       membership.render();
     } else if (isPay) {
@@ -4003,6 +4092,7 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
   }
 
   function closeTagModal() {
+    document.body.classList.remove('inventory-print');
     $('tag-modal').hidden = true;
     $('modal-body').closest('.modal').classList.remove('members-dialog');
     selectedTag = null;
@@ -4088,6 +4178,13 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     return out;
   }
 
+  function normalizeInventoryBarcode(value, products) {
+    const input = value.trim();
+    const exact = products.find(product => product.barcode?.toLowerCase() === input.toLowerCase());
+    if (exact) return exact.barcode;
+    return /[ก-๙]/.test(input) ? thaiToEnBarcode(input) : input;
+  }
+
   function keyEventToBarcodeChar(e) {
     if (e.code && e.code.startsWith('Digit')) return e.code.slice(5);
     if (e.code && e.code.startsWith('Numpad') && e.code.length === 7) return e.code.slice(6);
@@ -4122,10 +4219,11 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     const badge = $('modal-status');
     badge.className = 'status-badge warning';
     badge.textContent = 'สแกนสำเร็จ';
-    const catOpts = state.categories.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+    const catOpts = state.categories.filter(c => c.isActive)
+      .map(c => `<option value="${html(c.id)}">${html(c.label)}</option>`).join('');
     $('modal-body').innerHTML = `
       <div class="modal-info" style="grid-template-columns:1fr">
-        <div><span>รหัสที่สแกนได้</span><strong style="word-break:break-all;font-family:monospace">${code}</strong></div>
+        <div><span>รหัสที่สแกนได้</span><strong style="word-break:break-all;font-family:monospace">${html(code)}</strong></div>
       </div>
       <label class="field-label" style="margin-bottom:8px">ชื่อสินค้า
         <input type="text" id="sc-new-name" placeholder="เช่น โค้กกระป๋อง">
@@ -4152,19 +4250,13 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
         showToast('กรุณากรอกชื่อสินค้า');
         return;
       }
-      const newProd = {
-        id: 'p-' + crypto.randomUUID(),
-        name,
-        category,
-        price,
-        stock: 99,
-        lowThreshold: 5,
-        barcode: code
-      };
       runChange(next => {
-        if (next.products.some(product => product.barcode === code)) throw new Error('บาร์โค้ดนี้ถูกเพิ่มแล้ว');
-        next.products.unshift(newProd);
-      }, () => {
+        const item = saveProduct(next, {
+          sku: 'SKU-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+          name, category, price, lowThreshold: 5, barcode: code, baseUnit: 'ชิ้น', expiryAlertDays: 7
+        }, currentRole(), Date.now());
+        return item;
+      }, newProd => {
         closeTagModal();
         posQuery = '';
         $('pos-search').value = '';
@@ -4192,6 +4284,11 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       p.barcode && (p.barcode.toLowerCase() === rawLower || p.barcode.toLowerCase() === enLower)
     );
     if (exact) {
+      if (!isSellable(state, exact)) {
+        playBeep(false);
+        showToast(exact.name + ' ถูกปิดการขาย');
+        return;
+      }
       playBeep(true);
       tryAddToCart(exact);
       posQuery = '';
@@ -4200,7 +4297,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       showToast(`สแกนเพิ่ม: ${exact.name}`);
       return;
     }
-    const matches = state.products.filter(p => p.name.toLowerCase().includes(rawLower));
+    const matches = state.products.filter(p => isSellable(state, p) &&
+      (p.name.toLowerCase().includes(rawLower) || p.sku?.toLowerCase() === rawLower));
     if (matches.length === 1) {
       playBeep(true);
       tryAddToCart(matches[0]);
@@ -4354,7 +4452,12 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
     if (event.key !== STATE_KEY) return;
     state = loadState();
     const editingCheckin = currentNav === 'checkin' && hubTab === 'tags' && ciSelected.length;
-    if (!$('app-shell').hidden && $('tag-modal').hidden && currentNav !== 'payment' && !editingCheckin) renderWorkspace();
+    if ($('app-shell').hidden) return;
+    if (currentNav === 'stock') inventory.refresh();
+    else if (currentNav === 'payment') {
+      renderPaymentStockWarning();
+      updatePayConfirmState(paymentGroup().total);
+    } else if ($('tag-modal').hidden && !editingCheckin) renderWorkspace();
   });
 
   if (navigator.locks && localStorage.getItem(STATE_KEY) === null) {
