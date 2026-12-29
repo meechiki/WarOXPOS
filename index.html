@@ -1220,6 +1220,233 @@ td {
   .pos-grid { grid-template-columns: 1fr; overflow-y: auto; }
 }
 
+/* ===================== 04 PAYMENT ===================== */
+.pay-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pay-acct-banner {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--yellow-soft);
+  border: 1px solid #fde68a;
+  color: var(--yellow-text);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pay-acct-banner.boardgame {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+
+.pay-meta-rows {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  flex-shrink: 0;
+}
+
+.pay-meta-rows div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.pay-meta-rows strong { color: var(--text); }
+
+.pay-method-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.pay-tab {
+  border: 1.5px solid var(--border);
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 10px;
+  padding: 10px 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pay-tab:hover { background: #e2e8f0; }
+.pay-tab.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.pay-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.quick-cash-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cash-chip {
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  border-radius: 9px;
+  padding: 9px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.cash-chip:hover {
+  background: var(--blue-soft);
+  border-color: #93c5fd;
+  color: var(--blue-dark);
+}
+
+.change-box {
+  background: var(--green-soft);
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--green-dark);
+}
+
+.change-box.bad {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+  color: var(--red-text);
+}
+
+.change-box span {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.change-box strong {
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.qr-box {
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 14px;
+  padding: 16px;
+  text-align: center;
+  background: #f8fafc;
+}
+
+.qr-box svg {
+  width: 148px;
+  height: 148px;
+  margin: 0 auto 8px;
+  display: block;
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.qr-box strong { display: block; font-size: 14px; color: var(--text); }
+.qr-box small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.pay-confirm-wrap {
+  margin-top: auto;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pay-confirm-wrap .btn-green {
+  padding: 14px 18px;
+  font-size: 16px;
+}
+
+.pay-confirm-wrap .btn-green:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.receipt-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 13px;
+}
+
+.receipt-box table td,
+.receipt-box table th {
+  padding: 5px 2px;
+  font-size: 12.5px;
+  background: transparent;
+}
+
+.receipt-total {
+  border-top: 1px dashed #cbd5e1;
+  margin-top: 8px;
+  padding-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .pay-grid { grid-template-columns: 1fr; overflow-y: auto; }
+}
+
 </style>
 </head>
 <body>
@@ -1408,7 +1635,58 @@ td {
         </div>
       </div>
 
-      <!-- Placeholder for pages 04-13 -->
+      <!-- 04 Payment View -->
+      <div id="payment-view" class="view" hidden>
+        <div class="pay-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>สรุปรายการ</h3>
+              <button type="button" class="row-btn" id="pay-back-pos">← กลับแก้ไขบิล</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>สินค้า</th>
+                    <th style="text-align:center">จำนวน</th>
+                    <th style="text-align:right">ราคา</th>
+                    <th style="text-align:right">รวม</th>
+                  </tr>
+                </thead>
+                <tbody id="pay-items-body"></tbody>
+              </table>
+            </div>
+            <div class="bill-summary">
+              <span class="count">ยอดสุทธิ</span>
+              <span class="total" id="pay-total">฿0</span>
+            </div>
+            <div class="pay-acct-banner" id="pay-acct-banner"></div>
+            <div class="pay-meta-rows">
+              <div><span>เลขบิล</span><strong id="pay-bill-id">POS-00000</strong></div>
+              <div><span>ผู้รับชำระ</span><strong id="pay-cashier"></strong></div>
+              <div><span>เวลา</span><strong id="pay-time"></strong></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>วิธีชำระเงิน</h3>
+            </div>
+            <div class="pay-method-tabs">
+              <button type="button" class="pay-tab" data-method="cash">เงินสด</button>
+              <button type="button" class="pay-tab" data-method="transfer">สแกนจ่าย</button>
+              <button type="button" class="pay-tab" data-method="mixed">ผสม</button>
+            </div>
+            <div class="pay-panel" id="pay-panel"></div>
+            <div class="pay-confirm-wrap">
+              <button type="button" class="btn-green" id="pay-confirm-btn">ยืนยันรับเงิน</button>
+              <small style="text-align:center;color:#94a3b8;font-size:12px">ระบบออกใบเสร็จและตัดสต็อกหลังยืนยัน</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Placeholder for pages 05-13 -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
           <h2 id="placeholder-title"></h2>
@@ -1972,55 +2250,245 @@ td {
     $('tag-modal').hidden = false;
   }
 
+  // ---- 04 Payment State & Rendering ----
+  let payMethod = 'cash';
+  let payCashInput = 0;
+  let payTransferConfirmed = false;
+
+  const ACCOUNT_BOX_TEXT = {
+    food: 'หมวดขนม / เครื่องดื่ม: ใช้กล่องเงินสดและบัญชีที่ 2 เท่านั้น',
+    boardgame: 'หมวดบอร์ดเกม / การ์ด: ใช้กล่องเงินสดและบัญชีที่ 1 เท่านั้น'
+  };
+
+  function makeFakeQrSvg() {
+    return `<svg viewBox="0 0 100 100" aria-label="QR Code จำลอง">
+      <rect width="100" height="100" fill="#fff"/>
+      <rect x="6" y="6" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
+      <rect x="13" y="13" width="12" height="12" fill="#0f172a"/>
+      <rect x="68" y="6" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
+      <rect x="75" y="13" width="12" height="12" fill="#0f172a"/>
+      <rect x="6" y="68" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
+      <rect x="13" y="75" width="12" height="12" fill="#0f172a"/>
+      <rect x="42" y="10" width="6" height="6" fill="#0f172a"/><rect x="52" y="10" width="6" height="6" fill="#0f172a"/>
+      <rect x="42" y="22" width="6" height="12" fill="#0f172a"/><rect x="54" y="26" width="6" height="6" fill="#0f172a"/>
+      <rect x="10" y="42" width="12" height="6" fill="#0f172a"/><rect x="28" y="42" width="10" height="6" fill="#0f172a"/>
+      <rect x="46" y="42" width="14" height="14" fill="#2563eb"/><rect x="66" y="42" width="10" height="6" fill="#0f172a"/>
+      <rect x="82" y="42" width="12" height="12" fill="#0f172a"/><rect x="14" y="54" width="18" height="6" fill="#0f172a"/>
+      <rect x="42" y="64" width="12" height="6" fill="#0f172a"/><rect x="62" y="62" width="6" height="14" fill="#0f172a"/>
+      <rect x="76" y="62" width="18" height="6" fill="#0f172a"/><rect x="42" y="78" width="6" height="14" fill="#0f172a"/>
+      <rect x="56" y="78" width="14" height="6" fill="#0f172a"/><rect x="76" y="78" width="12" height="14" fill="#0f172a"/>
+    </svg>`;
+  }
+
   function openQuickPayModal(method) {
     if (!cart.length) {
       showToast('กรุณาเพิ่มสินค้าก่อนชำระเงิน');
       return;
     }
-    const { total, count } = getCartTotals();
-    const acct = getCartAccount();
-    const methodLabel = method === 'cash' ? 'เงินสด' : method === 'transfer' ? 'สแกนจ่าย / เงินโอน' : 'ชำระแบบผสม';
-    $('modal-title').textContent = `ยืนยันชำระเงิน (${methodLabel})`;
+    const { total } = getCartTotals();
+    payMethod = method || 'cash';
+    payCashInput = method === 'mixed' ? Math.floor(total / 2) : total;
+    payTransferConfirmed = false;
+    currentNav = 'payment';
+    renderNav();
+    renderWorkspace();
+  }
+
+  function updatePayConfirmState(total) {
+    const btn = $('pay-confirm-btn');
+    btn.textContent = `ยืนยันรับเงิน ฿${total.toLocaleString('th-TH')}`;
+    if (payMethod === 'cash') {
+      btn.disabled = payCashInput < total;
+    } else if (payMethod === 'transfer') {
+      btn.disabled = !payTransferConfirmed;
+    } else {
+      const cashPart = Math.max(0, Number(payCashInput) || 0);
+      const transferPart = Math.max(0, total - cashPart);
+      btn.disabled = transferPart > 0 ? !payTransferConfirmed : false;
+    }
+  }
+
+  function renderPayPanel() {
+    const { total } = getCartTotals();
+    const acct = getCartAccount() || 'food';
+    const acctNo = acct === 'boardgame' ? 'บัญชีที่ 1 (บอร์ดเกม / การ์ด)' : 'บัญชีที่ 2 (ขนม / เครื่องดื่ม)';
+    const panel = $('pay-panel');
+
+    document.querySelectorAll('.pay-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.method === payMethod);
+    });
+
+    if (payMethod === 'cash') {
+      const change = payCashInput - total;
+      panel.innerHTML = `
+        <label class="field-label" style="margin-bottom:0">ยอดเงินที่รับ (บาท)
+          <input type="number" id="pay-cash-input" min="0" step="1" value="${payCashInput}">
+        </label>
+        <div class="quick-cash-grid">
+          <button type="button" class="cash-chip" data-cash="20">20</button>
+          <button type="button" class="cash-chip" data-cash="50">50</button>
+          <button type="button" class="cash-chip" data-cash="100">100</button>
+          <button type="button" class="cash-chip" data-cash="500">500</button>
+          <button type="button" class="cash-chip" data-cash="1000">1,000</button>
+          <button type="button" class="cash-chip" data-cash="exact">พอดี</button>
+        </div>
+        <div class="change-box${change < 0 ? ' bad' : ''}" id="pay-change-box">
+          <span>${change < 0 ? 'ยอดเงินยังไม่พอ' : 'เงินทอน'}</span>
+          <strong id="pay-change-val">฿${Math.abs(change).toLocaleString('th-TH')}</strong>
+        </div>
+      `;
+      const input = $('pay-cash-input');
+      input.addEventListener('input', () => {
+        payCashInput = Number(input.value) || 0;
+        const diff = payCashInput - total;
+        const box = $('pay-change-box');
+        box.classList.toggle('bad', diff < 0);
+        box.querySelector('span').textContent = diff < 0 ? 'ยอดเงินยังไม่พอ' : 'เงินทอน';
+        $('pay-change-val').textContent = `฿${Math.abs(diff).toLocaleString('th-TH')}`;
+        updatePayConfirmState(total);
+      });
+      panel.querySelectorAll('.cash-chip').forEach(chip => {
+        chip.onclick = () => {
+          payCashInput = chip.dataset.cash === 'exact' ? total : Number(chip.dataset.cash);
+          input.value = payCashInput;
+          const diff = payCashInput - total;
+          const box = $('pay-change-box');
+          box.classList.toggle('bad', diff < 0);
+          box.querySelector('span').textContent = diff < 0 ? 'ยอดเงินยังไม่พอ' : 'เงินทอน';
+          $('pay-change-val').textContent = `฿${Math.abs(diff).toLocaleString('th-TH')}`;
+          updatePayConfirmState(total);
+        };
+      });
+    } else if (payMethod === 'transfer') {
+      panel.innerHTML = `
+        <div class="qr-box">
+          ${makeFakeQrSvg()}
+          <strong>${acctNo}</strong>
+          <small>QR จำลอง · ยอดชำระ ฿${total.toLocaleString('th-TH')}</small>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="pay-qr-check"${payTransferConfirmed ? ' checked' : ''}>
+          <span>ตรวจแล้วว่าเงินเข้าบัญชีจริง (Manual Check)</span>
+        </label>
+      `;
+      $('pay-qr-check').addEventListener('change', e => {
+        payTransferConfirmed = e.target.checked;
+        updatePayConfirmState(total);
+      });
+    } else {
+      const cashPart = Math.max(0, Number(payCashInput) || 0);
+      const transferPart = Math.max(0, total - cashPart);
+      panel.innerHTML = `
+        <label class="field-label" style="margin-bottom:0">ยอดเงินสด (บาท)
+          <input type="number" id="pay-mix-cash" min="0" step="1" value="${cashPart}">
+        </label>
+        <div class="change-box">
+          <span>ยอดสแกนโอน (${acct === 'boardgame' ? 'บัญชีที่ 1' : 'บัญชีที่ 2'})</span>
+          <strong id="pay-mix-transfer">฿${transferPart.toLocaleString('th-TH')}</strong>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="pay-mix-check"${payTransferConfirmed ? ' checked' : ''}>
+          <span>ตรวจแล้วว่าเงินโอนเข้าบัญชีจริง</span>
+        </label>
+      `;
+      $('pay-mix-cash').addEventListener('input', e => {
+        payCashInput = Math.max(0, Number(e.target.value) || 0);
+        const rem = Math.max(0, total - payCashInput);
+        $('pay-mix-transfer').textContent = `฿${rem.toLocaleString('th-TH')}`;
+        updatePayConfirmState(total);
+      });
+      $('pay-mix-check').addEventListener('change', e => {
+        payTransferConfirmed = e.target.checked;
+        updatePayConfirmState(total);
+      });
+    }
+
+    updatePayConfirmState(total);
+  }
+
+  function renderPayment() {
+    if (!cart.length) {
+      currentNav = 'sales';
+      renderWorkspace();
+      return;
+    }
+    const { total } = getCartTotals();
+    const acct = getCartAccount() || 'food';
+    const nextBillId = `POS-${String(state.billSeq + 1).padStart(5, '0')}`;
+    const u = localStorage.getItem(SESSION_KEY) || 'staff';
+    const cashier = (ROLES[u] && ROLES[u].name) || u;
+
+    $('page-title').textContent = 'ชำระเงิน';
+    $('page-sub').textContent = `บิล ${nextBillId} · ${ACCOUNT_LABEL[acct]}`;
+
+    const rows = cart.map(item => {
+      const p = getProduct(item.id);
+      if (!p) return '';
+      return `<tr>
+        <td><strong>${p.name}</strong></td>
+        <td style="text-align:center">${item.qty}</td>
+        <td style="text-align:right">฿${p.price}</td>
+        <td style="text-align:right;font-weight:700">฿${p.price * item.qty}</td>
+      </tr>`;
+    }).join('');
+    $('pay-items-body').innerHTML = rows;
+    $('pay-total').textContent = `฿${total.toLocaleString('th-TH')}`;
+    const banner = $('pay-acct-banner');
+    banner.className = `pay-acct-banner${acct === 'boardgame' ? ' boardgame' : ''}`;
+    banner.textContent = ACCOUNT_BOX_TEXT[acct];
+    $('pay-bill-id').textContent = nextBillId;
+    $('pay-cashier').textContent = cashier;
+    $('pay-time').textContent = `${formatTime(Date.now())} น.`;
+
+    renderPayPanel();
+  }
+
+  function openReceiptModal(receipt) {
+    const methodLabel = receipt.method === 'cash' ? 'เงินสด' : receipt.method === 'transfer' ? 'สแกนจ่าย / เงินโอน' : 'ชำระแบบผสม';
+    const itemRows = receipt.items.map(it => {
+      const p = getProduct(it.id);
+      const name = p ? p.name : it.id;
+      const line = p ? p.price * it.qty : 0;
+      return `<tr><td>${name} × ${it.qty}</td><td style="text-align:right">฿${line}</td></tr>`;
+    }).join('');
+
+    $('modal-title').textContent = 'ใบเสร็จดิจิทัล';
     const badge = $('modal-status');
-    badge.className = acct === 'boardgame' ? 'status-badge warning' : 'status-badge free';
-    badge.textContent = ACCOUNT_LABEL[acct] || '';
+    badge.className = 'status-badge free';
+    badge.textContent = 'ชำระสำเร็จ';
     $('modal-body').innerHTML = `
-      <div class="modal-info">
-        <div><span>จำนวนสินค้า</span><strong>${count} ชิ้น</strong></div>
-        <div><span>ยอดสุทธิ</span><strong>฿${total}</strong></div>
-        <div style="grid-column:1 / -1"><span>กล่องเงินสด / บัญชีรับเงิน</span><strong style="font-size:13.5px">${ACCOUNT_LABEL[acct]}</strong></div>
+      <div class="receipt-box">
+        <div style="text-align:center;margin-bottom:8px">
+          <strong>WAROX POS</strong><br>
+          <small style="color:#64748b">${receipt.id} · ${formatTime(receipt.at)} น. · โดย ${receipt.by}</small><br>
+          <small style="color:#64748b">${ACCOUNT_LABEL[receipt.account]} · ${methodLabel}</small>
+        </div>
+        <table><tbody>${itemRows}</tbody></table>
+        <div class="receipt-total">
+          <span>ยอดสุทธิ</span>
+          <span>฿${receipt.total.toLocaleString('th-TH')}</span>
+        </div>
+        ${receipt.method === 'cash' ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px;color:#475569"><span>รับเงิน ฿${receipt.cashReceived.toLocaleString('th-TH')}</span><span>เงินทอน ฿${receipt.change.toLocaleString('th-TH')}</span></div>` : ''}
+        ${receipt.method === 'mixed' ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px;color:#475569"><span>เงินสด ฿${receipt.cashPart.toLocaleString('th-TH')}</span><span>โอน ฿${receipt.transferPart.toLocaleString('th-TH')}</span></div>` : ''}
       </div>
-      <p style="margin:0;font-size:12.5px;color:#64748b">ขั้นตอนรับเงินทอน / QR / ตรวจยอด จะเพิ่มละเอียดในหน้า 04 ชำระเงิน</p>
       <div class="modal-actions">
-        <button type="button" class="btn-green" id="m-confirm-pay">ยืนยันรับเงิน ฿${total}</button>
-        <button type="button" class="btn-ghost" id="m-cancel-pay">ยกเลิก</button>
+        <button type="button" class="btn-primary" id="r-new-sale">ขายบิลใหม่</button>
+        <button type="button" class="btn-ghost" id="r-go-dash">กลับหน้าภาพรวม</button>
       </div>
     `;
-    $('m-confirm-pay').onclick = () => {
-      state.billSeq += 1;
-      for (const item of cart) {
-        const p = getProduct(item.id);
-        if (p) p.stock = Math.max(0, p.stock - item.qty);
-      }
-      state.todaySales += total;
-      const u = localStorage.getItem(SESSION_KEY) || 'staff';
-      state.salesHistory.unshift({
-        id: `POS-${String(state.billSeq).padStart(5, '0')}`,
-        at: Date.now(),
-        account: acct,
-        method,
-        total,
-        count,
-        by: (ROLES[u] && ROLES[u].name) || u,
-        items: cart.map(i => ({ ...i }))
-      });
-      cart = [];
-      saveState(state);
+    $('r-new-sale').onclick = () => {
       closeTagModal();
-      renderSales();
-      showToast(`รับชำระเรียบร้อย · ฿${total} (${ACCOUNT_LABEL[acct]})`);
+      currentNav = 'sales';
+      renderNav();
+      renderWorkspace();
+      $('pos-search').focus();
     };
-    $('m-cancel-pay').onclick = closeTagModal;
+    $('r-go-dash').onclick = () => {
+      closeTagModal();
+      currentNav = 'dashboard';
+      renderNav();
+      renderWorkspace();
+    };
     $('tag-modal').hidden = false;
   }
 
@@ -2147,14 +2615,18 @@ td {
 
     const isDash = currentNav === 'dashboard';
     const isSales = currentNav === 'sales';
+    const isPay = currentNav === 'payment';
     $('dashboard-view').hidden = !isDash;
     $('sales-view').hidden = !isSales;
-    $('placeholder-view').hidden = isDash || isSales;
+    $('payment-view').hidden = !isPay;
+    $('placeholder-view').hidden = isDash || isSales || isPay;
 
     if (isDash) {
       renderDashboard();
     } else if (isSales) {
       renderSales();
+    } else if (isPay) {
+      renderPayment();
     } else {
       $('placeholder-title').textContent = meta.title;
       $('placeholder-desc').textContent = `${meta.sub} — เราจะคุยรายละเอียดและทำหน้านี้ต่อเป็นลำดับถัดไปครับ`;
@@ -2419,6 +2891,52 @@ td {
   $('pos-pay-cash').onclick = () => openQuickPayModal('cash');
   $('pos-pay-transfer').onclick = () => openQuickPayModal('transfer');
   $('pos-pay-mixed').onclick = () => openQuickPayModal('mixed');
+  $('pay-back-pos').onclick = () => {
+    currentNav = 'sales';
+    renderNav();
+    renderWorkspace();
+  };
+  document.querySelectorAll('.pay-tab').forEach(tab => {
+    tab.onclick = () => {
+      payMethod = tab.dataset.method;
+      payTransferConfirmed = false;
+      const { total } = getCartTotals();
+      payCashInput = payMethod === 'mixed' ? Math.floor(total / 2) : total;
+      renderPayPanel();
+    };
+  });
+  $('pay-confirm-btn').onclick = () => {
+    if (!cart.length) return;
+    const { total, count } = getCartTotals();
+    const acct = getCartAccount() || 'food';
+    const u = localStorage.getItem(SESSION_KEY) || 'staff';
+    const cashier = (ROLES[u] && ROLES[u].name) || u;
+    state.billSeq += 1;
+    for (const item of cart) {
+      const p = getProduct(item.id);
+      if (p) p.stock = Math.max(0, p.stock - item.qty);
+    }
+    state.todaySales += total;
+    const receipt = {
+      id: `POS-${String(state.billSeq).padStart(5, '0')}`,
+      at: Date.now(),
+      account: acct,
+      method: payMethod,
+      total,
+      count,
+      by: cashier,
+      cashReceived: payMethod === 'cash' ? payCashInput : 0,
+      change: payMethod === 'cash' ? Math.max(0, payCashInput - total) : 0,
+      cashPart: payMethod === 'mixed' ? Math.max(0, payCashInput) : 0,
+      transferPart: payMethod === 'mixed' ? Math.max(0, total - Math.max(0, payCashInput)) : 0,
+      items: cart.map(i => ({ ...i }))
+    };
+    state.salesHistory.unshift(receipt);
+    cart = [];
+    saveState(state);
+    showToast(`รับชำระเรียบร้อย · ฿${total.toLocaleString('th-TH')}`);
+    openReceiptModal(receipt);
+  };
   $('pos-hold').onclick = () => holdCurrentBill(false);
   $('pos-held-list').onclick = openHeldBillsModal;
   $('pos-clear').onclick = () => {
