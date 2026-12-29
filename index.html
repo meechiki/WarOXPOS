@@ -3241,13 +3241,42 @@ td {
           scanBuf = '';
           handleScannedCode(code);
         } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          scanBuf += e.key;
+          scanBuf += keyEventToBarcodeChar(e);
         }
       }
     }
   });
 
-  // ---- Barcode / QR Scanner Helpers ----
+  // ---- Barcode / QR Scanner Helpers (TH/EN layout-safe) ----
+  const TH_TO_EN_MAP = {
+    'ๅ': '1', '/': '2', '-': '3', 'ภ': '4', 'ถ': '5', 'ุ': '6', 'ึ': '7', 'ค': '8', 'ต': '9', 'จ': '0',
+    'ข': '-', 'ช': '=', 'ๆ': 'q', 'ไ': 'w', 'ำ': 'e', 'พ': 'r', 'ะ': 't', 'ั': 'y', 'ี': 'u', 'ร': 'i',
+    'น': 'o', 'ย': 'p', 'บ': '[', 'ล': ']', 'ฟ': 'a', 'ห': 's', 'ก': 'd', 'ด': 'f', 'เ': 'g', '้': 'h',
+    '่': 'j', 'า': 'k', 'ส': 'l', 'ว': ';', 'ง': "'", 'ผ': 'z', 'ป': 'x', 'แ': 'c', 'อ': 'v', 'ิ': 'b',
+    'ื': 'n', 'ท': 'm', 'ม': ',', 'ใ': '.', 'ฝ': '/',
+    '+': '1', '๑': '2', '๒': '3', '๓': '4', '๔': '5', 'ู': '6', '฿': '7', '๕': '8', '๖': '9', '๗': '0',
+    '๐': 'Q', '"': 'W', 'ฎ': 'E', 'ฑ': 'R', 'ธ': 'T', 'ํ': 'Y', '๊': 'U', 'ณ': 'I', 'ฯ': 'O', 'ญ': 'P',
+    'ฤ': 'A', 'ฆ': 'S', 'ฏ': 'D', 'โ': 'F', 'ฌ': 'G', '็': 'H', '๋': 'J', 'ษ': 'K', 'ศ': 'L',
+    '(': 'Z', ')': 'X', 'ฉ': 'C', 'ฮ': 'V', 'ฺ': 'B', '์': 'N', '?': 'M', 'ฒ': '<', 'ฬ': '>', 'ฦ': '?'
+  };
+
+  function thaiToEnBarcode(str) {
+    let out = '';
+    for (const ch of str) out += TH_TO_EN_MAP[ch] || ch;
+    return out;
+  }
+
+  function keyEventToBarcodeChar(e) {
+    if (e.code && e.code.startsWith('Digit')) return e.code.slice(5);
+    if (e.code && e.code.startsWith('Numpad') && e.code.length === 7) return e.code.slice(6);
+    if (e.code && e.code.startsWith('Key')) {
+      const ch = e.code.slice(3);
+      return e.shiftKey ? ch : ch.toLowerCase();
+    }
+    if (e.code === 'Minus') return e.shiftKey ? '_' : '-';
+    return TH_TO_EN_MAP[e.key] || e.key;
+  }
+
   let scanBuf = '';
   let scanLastTs = 0;
 
@@ -3349,10 +3378,15 @@ td {
   }
 
   function handleScannedCode(rawCode) {
-    const code = rawCode.trim();
-    if (!code) return;
-    const lower = code.toLowerCase();
-    const exact = state.products.find(p => p.barcode && p.barcode.toLowerCase() === lower);
+    const raw = rawCode.trim();
+    if (!raw) return;
+    // Try original string first (for Thai product name search), then TH->EN normalized barcode
+    const rawLower = raw.toLowerCase();
+    const enCode = thaiToEnBarcode(raw);
+    const enLower = enCode.toLowerCase();
+    const exact = state.products.find(p =>
+      p.barcode && (p.barcode.toLowerCase() === rawLower || p.barcode.toLowerCase() === enLower)
+    );
     if (exact) {
       playBeep(true);
       tryAddToCart(exact);
@@ -3362,7 +3396,7 @@ td {
       showToast(`สแกนเพิ่ม: ${exact.name}`);
       return;
     }
-    const matches = state.products.filter(p => p.name.toLowerCase().includes(lower));
+    const matches = state.products.filter(p => p.name.toLowerCase().includes(rawLower));
     if (matches.length === 1) {
       playBeep(true);
       tryAddToCart(matches[0]);
@@ -3372,11 +3406,13 @@ td {
       showToast(`เพิ่ม: ${matches[0].name}`);
       return;
     }
+    // Use normalized EN/numeric barcode when registering unknown scanned codes
+    const looksLikeThaiBarcode = /[ๅภถุึคตจ]/.test(raw);
     playBeep(false);
     posQuery = '';
     $('pos-search').value = '';
     renderSales();
-    openUnknownBarcodeModal(code);
+    openUnknownBarcodeModal(looksLikeThaiBarcode ? enCode : raw);
   }
 
   $('login-form').onsubmit = e => {
@@ -3505,7 +3541,8 @@ td {
   $('ci-search').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const num = parseInt($('ci-search').value.replace(/[^0-9]/g, ''), 10);
+    const normalized = thaiToEnBarcode($('ci-search').value);
+    const num = parseInt(normalized.replace(/[^0-9]/g, ''), 10);
     if (num >= 1 && num <= TAG_COUNT) {
       toggleCiTag(num);
       $('ci-search').value = '';
