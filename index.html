@@ -1622,9 +1622,7 @@ td {
               <span class="total" id="bill-total">฿0</span>
             </div>
             <div class="bill-pay-actions">
-              <button type="button" class="btn-green" id="pos-pay-cash">เงินสด</button>
-              <button type="button" class="btn-primary" id="pos-pay-transfer">สแกนจ่าย / เงินโอน</button>
-              <button type="button" class="btn-ghost" id="pos-pay-mixed">ชำระแบบผสม</button>
+              <button type="button" class="btn-green" id="pos-pay">ชำระเงิน</button>
               <div class="bill-sub-actions">
                 <button type="button" class="btn-ghost" id="pos-hold">พักบิล</button>
                 <button type="button" class="btn-ghost" id="pos-clear">ล้างรายการ</button>
@@ -2544,6 +2542,9 @@ td {
     const { count, total } = getCartTotals();
     $('bill-count').textContent = `จำนวนสินค้า ${count} ชิ้น`;
     $('bill-total').textContent = `฿${total.toLocaleString('th-TH')}`;
+    const payBtn = $('pos-pay');
+    payBtn.disabled = count === 0;
+    payBtn.textContent = count > 0 ? `ชำระเงิน · ฿${total.toLocaleString('th-TH')}` : 'ชำระเงิน';
 
     const heldBtn = $('pos-held-list');
     if (state.heldBills.length > 0) {
@@ -2887,9 +2888,7 @@ td {
     }
   });
 
-  $('pos-pay-cash').onclick = () => openQuickPayModal('cash');
-  $('pos-pay-transfer').onclick = () => openQuickPayModal('transfer');
-  $('pos-pay-mixed').onclick = () => openQuickPayModal('mixed');
+  $('pos-pay').onclick = () => openQuickPayModal('cash');
   $('pay-back-pos').onclick = () => {
     currentNav = 'sales';
     renderNav();
