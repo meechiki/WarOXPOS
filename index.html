@@ -133,6 +133,8 @@ html, body {
 
 input[type="text"],
 input[type="number"],
+input[type="search"],
+input[type="tel"],
 select {
   width: 100%;
   padding: 12px 14px;
@@ -149,6 +151,8 @@ select {
 
 input[type="text"]:focus,
 input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="tel"]:focus,
 select:focus {
   border-color: var(--blue);
   background: #ffffff;
@@ -1794,6 +1798,7 @@ td {
 }
 
 </style>
+  <link rel="stylesheet" href="./src/ui/membership.css">
 </head>
 <body>
   <!-- ===================== 01 LOGIN ===================== -->
@@ -2017,15 +2022,16 @@ td {
             <div class="card-head">
               <h3>วิธีชำระเงิน</h3>
             </div>
-            <div class="pay-method-tabs">
+            <div class="pay-method-tabs" id="pay-method-tabs">
               <button type="button" class="pay-tab" data-method="cash">เงินสด</button>
               <button type="button" class="pay-tab" data-method="transfer">สแกนจ่าย</button>
               <button type="button" class="pay-tab" data-method="mixed">ผสม</button>
             </div>
+            <p class="members-payment-note" id="pay-progress" hidden></p>
             <div class="pay-panel" id="pay-panel"></div>
             <div class="pay-confirm-wrap">
               <button type="button" class="btn-green" id="pay-confirm-btn">ยืนยันรับเงิน</button>
-              <small style="text-align:center;color:#94a3b8;font-size:12px">ระบบออกใบเสร็จและตัดสต็อกหลังยืนยัน</small>
+              <small id="pay-confirm-note" style="text-align:center;color:#94a3b8;font-size:12px">ระบบออกใบเสร็จและตัดสต็อกหลังยืนยัน</small>
             </div>
           </div>
         </div>
@@ -2103,7 +2109,44 @@ td {
         </div>
       </div>
 
-      <!-- Placeholder for pages 07-13 -->
+      <div id="members-view" class="view" hidden>
+        <div class="kpi-grid">
+          <div class="kpi-card"><span>สมาชิกทั้งหมด</span><strong id="members-kpi-total">0</strong></div>
+          <div class="kpi-card"><span>สมาชิกที่มีแพ็กเกจใช้งานได้</span><strong id="members-kpi-active">0</strong></div>
+          <div class="kpi-card"><span>แพ็กเกจหมดอายุภายใน 7 วัน</span><strong id="members-kpi-expiring">0</strong></div>
+          <div class="kpi-card"><span>แพ็กเกจเหลือไม่เกิน 2 สิทธิ์</span><strong id="members-kpi-low">0</strong></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>รายชื่อสมาชิก <span class="acct-badge" id="members-count"></span></h3>
+            <div class="member-actions">
+              <button type="button" class="btn-ghost" id="members-import" hidden>นำเข้าข้อมูล</button>
+              <button type="button" class="btn-primary" id="members-new">สมัครสมาชิก</button>
+            </div>
+          </div>
+          <div class="members-toolbar">
+            <label class="field-label members-search">ค้นหาสมาชิก<input type="search" id="members-query" placeholder="รหัสสมาชิก ชื่อ หรือเบอร์โทรศัพท์" autocomplete="off"></label>
+            <label class="field-label">สถานะแพ็กเกจ<select id="members-filter">
+              <option value="">ทั้งหมด</option><option value="active">ใช้งานได้</option><option value="low">สิทธิ์ใกล้หมด</option>
+              <option value="expiring">ใกล้หมดอายุ</option><option value="used">ใช้สิทธิ์ครบแล้ว</option>
+              <option value="expired">หมดอายุ</option><option value="none">ยังไม่มีแพ็กเกจ</option>
+            </select></label>
+            <label class="field-label">เรียงตาม<select id="members-sort">
+              <option value="id">รหัสสมาชิก</option><option value="name">ชื่อสมาชิก</option><option value="new">สมัครล่าสุด</option>
+            </select></label>
+          </div>
+          <p class="members-empty" id="members-empty" hidden>ไม่พบสมาชิก</p>
+          <div class="table-wrap" id="members-table-wrap" tabindex="0" aria-label="ตารางรายชื่อสมาชิก">
+            <table class="members-table">
+              <thead><tr><th>รหัสสมาชิก</th><th>ชื่อสมาชิก</th><th>เบอร์โทรศัพท์</th><th>แพ็กเกจ</th>
+                <th>สิทธิ์คงเหลือ</th><th>วันหมดอายุ</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead>
+              <tbody id="members-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Later modules -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
           <h2 id="placeholder-title"></h2>
@@ -2132,7 +2175,12 @@ td {
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script>
+  <script type="module">
+import {
+  initializeMembership, packageDefinitions, reservePass, cancelPass, completePass, sellPass
+} from './src/domain/membership.mjs';
+import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
+
 (() => {
   const $ = id => document.getElementById(id);
 
@@ -2169,7 +2217,7 @@ td {
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
     { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
-    { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'หน้า 07 — กำลังพัฒนา' },
+    { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'หน้า 08 — กำลังพัฒนา' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
@@ -2247,17 +2295,64 @@ td {
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return parsed;
+          return initializeMembership(parsed);
         }
       }
     } catch {}
-    const seed = createSeedState();
-    saveState(seed);
-    return seed;
+    return initializeMembership(createSeedState());
   }
 
-  function saveState(next) {
-    localStorage.setItem(STATE_KEY, JSON.stringify(next));
+  function currentRole() {
+    const role = localStorage.getItem(SESSION_KEY);
+    return Object.hasOwn(ROLES, role) ? role : null;
+  }
+
+  function transact(change) {
+    const actor = currentRole();
+    async function write() {
+      if (!actor || actor !== currentRole()) throw new Error('กรุณาเข้าสู่ระบบเพื่อทำรายการ');
+      const next = localStorage.getItem(STATE_KEY) === null ? structuredClone(state) : loadState();
+      const result = change(next);
+      localStorage.setItem(STATE_KEY, JSON.stringify(next));
+      state = next;
+      return result;
+    }
+    if (navigator.locks) return navigator.locks.request(STATE_KEY, write);
+    return Promise.reject(new Error('กรุณาเปิดเดโมผ่าน HTTPS บนเบราว์เซอร์ที่รองรับ Web Locks เพื่อบันทึกรายการ'));
+  }
+
+  async function runChange(change, after = () => {}) {
+    try {
+      const result = await transact(change);
+      after(result);
+      return true;
+    } catch (error) {
+      showToast(error.message);
+      return false;
+    }
+  }
+
+  function sessionKey(session) {
+    return session.sessionId || `legacy-${session.tag}-${session.startedAt}`;
+  }
+
+  function requireSession(next, reference) {
+    const session = next.sessions[reference.tag];
+    if (!session || sessionKey(session) !== sessionKey(reference)) {
+      throw new Error(`ป้าย ${String(reference.tag).padStart(2, '0')} ถูกดำเนินการแล้ว กรุณาเปิดรายการใหม่`);
+    }
+    return session;
+  }
+
+  function startSessions(next, tags, details, selection) {
+    const startedAt = Date.now();
+    for (const tag of tags) {
+      if (next.sessions[tag]) throw new Error(`ป้าย ${String(tag).padStart(2, '0')} ไม่ว่างแล้ว`);
+      const session = { ...details, tag, startedAt, status: 'playing', sessionId: crypto.randomUUID() };
+      const pass = selection.get(tag);
+      if (pass) reservePass(next, session, pass, currentRole());
+      next.sessions[tag] = session;
+    }
   }
 
   // Fee calculation matching updated README & owner rules
@@ -2265,6 +2360,7 @@ td {
     const promo = PROMOS[session.promo] || PROMOS.general;
     const elapsedMs = Math.max(0, now - session.startedAt);
     const mins = Math.floor(elapsedMs / 60000);
+    if (session.passUsageId) return { fee: 0, mins, elapsedMs, nearAlert: false };
 
     if (promo.isStudentPromo) {
       const startDate = new Date(session.startedAt);
@@ -2341,6 +2437,10 @@ td {
   let pin = '';
   let pinLocked = false;
   let toastTimer = null;
+  const membership = createMembershipUI({
+    getState: () => state, getRole: currentRole, transact, showToast,
+    buyPass: startPassPayment, closeModal: closeTagModal, roles: ROLES
+  });
 
   function showToast(msg) {
     const el = $('toast');
@@ -2457,6 +2557,14 @@ td {
       };
       nav.append(btn);
     }
+    requestAnimationFrame(() => {
+      const active = nav.querySelector('.active');
+      if (!active || nav.scrollWidth <= nav.clientWidth) return;
+      const button = active.getBoundingClientRect();
+      const strip = nav.getBoundingClientRect();
+      if (button.right > strip.right) nav.scrollLeft += button.right - strip.right;
+      else if (button.left < strip.left) nav.scrollLeft += button.left - strip.left;
+    });
   }
 
   // ---- 02 Dashboard Rendering ----
@@ -2582,29 +2690,35 @@ td {
     renderBill();
   }
 
-  function holdCurrentBill(silent, label) {
-    if (!cart.length) {
-      if (!silent) showToast('ยังไม่มีรายการในบิลปัจจุบัน');
-      return false;
-    }
+  function buildHeldBill(currentCart, next, label) {
     const { total, count } = getCartTotals();
-    const acct = getCartAccount();
-    const fallbackName = `บิลพัก #${state.heldBills.length + 1}`;
-    const billName = (label && label.trim()) ? label.trim() : fallbackName;
-    state.heldBills.unshift({
-      id: 'H' + Date.now(),
-      name: billName,
+    return {
+      id: 'H' + crypto.randomUUID(),
+      name: label?.trim() || `บิลพัก #${next.heldBills.length + 1}`,
       at: Date.now(),
-      account: acct,
+      account: getCartAccount(),
       total,
       count,
-      items: cart.map(i => ({ ...i }))
+      items: currentCart.map(item => ({ ...item }))
+    };
+  }
+
+  async function holdCurrentBill(label) {
+    if (!cart.length) {
+      showToast('ยังไม่มีรายการในบิลปัจจุบัน');
+      return false;
+    }
+    const items = cart;
+    return runChange(next => {
+      if (cart !== items || !items.length) throw new Error('บิลถูกเปลี่ยนแล้ว');
+      const bill = buildHeldBill(items, next, label);
+      next.heldBills.unshift(bill);
+      return bill.name;
+    }, name => {
+      cart = [];
+      renderBill();
+      showToast(`พักบิล "${name}" เรียบร้อยแล้ว`);
     });
-    cart = [];
-    saveState(state);
-    renderBill();
-    if (!silent) showToast(`พักบิล "${billName}" เรียบร้อยแล้ว`);
-    return true;
   }
 
   function openHoldBillModal() {
@@ -2633,9 +2747,12 @@ td {
       </div>
     `;
     const input = $('hold-name-input');
-    const confirmHold = () => {
-      holdCurrentBill(false, input.value);
-      closeTagModal();
+    const confirmHold = async () => {
+      const button = $('hold-confirm-btn');
+      if (button.disabled) return;
+      button.disabled = true;
+      if (await holdCurrentBill(input.value) && input.isConnected) closeTagModal();
+      button.disabled = false;
     };
     $('hold-confirm-btn').onclick = confirmHold;
     $('hold-cancel-btn').onclick = closeTagModal;
@@ -2666,11 +2783,16 @@ td {
         <button type="button" class="btn-ghost" id="m-split-cancel">ยกเลิกการเพิ่ม</button>
       </div>
     `;
-    $('m-split-bill').onclick = () => {
-      holdCurrentBill(true);
-      addItemDirect(prod);
-      closeTagModal();
-      showToast(`พักบิลเดิมแล้ว · เริ่มบิลใหม่ (${ACCOUNT_LABEL[nextAcct]})`);
+    $('m-split-bill').onclick = async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      if (await holdCurrentBill()) {
+        const current = getProduct(prod.id);
+        if (current) addItemDirect(current);
+        closeTagModal();
+        showToast(`พักบิลเดิมแล้ว · เริ่มบิลใหม่ (${ACCOUNT_LABEL[nextAcct]})`);
+      }
+      button.disabled = false;
     };
     $('m-split-cancel').onclick = closeTagModal;
     $('tag-modal').hidden = false;
@@ -2710,7 +2832,7 @@ td {
       return `
       <div class="held-item">
         <div>
-          <strong>${displayName} · ฿${h.total}</strong>
+          <strong>${html(displayName)} · ฿${h.total}</strong>
           <small>${ACCOUNT_LABEL[h.account] || 'บิลทั่วไป'} · ${h.count} ชิ้น · พักเมื่อ ${formatTime(h.at)} น.</small>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
@@ -2727,37 +2849,42 @@ td {
         <button type="button" class="btn-ghost" id="m-held-close">ปิด</button>
       </div>
     `;
+    function heldIndex(next, id) {
+      const index = next.heldBills.findIndex(bill => bill.id === id);
+      if (index === -1) throw new Error('บิลพักนี้ถูกดำเนินการแล้ว');
+      return index;
+    }
     $('modal-body').querySelectorAll('[data-rename]').forEach(btn => {
+      const target = state.heldBills[Number(btn.dataset.rename)];
       btn.onclick = () => {
-        const idx = Number(btn.dataset.rename);
-        const target = state.heldBills[idx];
-        const nextName = prompt('ตั้งชื่อใหม่ให้บิลที่พักไว้:', target.name || `บิลพัก #${idx + 1}`);
-        if (nextName === null) return;
-        target.name = nextName.trim() || target.name || `บิลพัก #${idx + 1}`;
-        saveState(state);
-        openHeldBillsModal();
+        const name = prompt('ตั้งชื่อใหม่ให้บิลที่พักไว้:', target.name || 'บิลพัก');
+        if (!name?.trim()) return;
+        runChange(next => {
+          next.heldBills[heldIndex(next, target.id)].name = name.trim();
+        }, openHeldBillsModal);
       };
     });
     $('modal-body').querySelectorAll('[data-recall]').forEach(btn => {
-      btn.onclick = () => {
-        const idx = Number(btn.dataset.recall);
-        const picked = state.heldBills.splice(idx, 1)[0];
-        if (cart.length) holdCurrentBill(true);
+      const { id } = state.heldBills[Number(btn.dataset.recall)];
+      btn.onclick = () => runChange(next => {
+        const [picked] = next.heldBills.splice(heldIndex(next, id), 1);
+        if (cart.length) next.heldBills.unshift(buildHeldBill(cart, next));
+        return picked;
+      }, picked => {
         cart = picked.items;
-        saveState(state);
         closeTagModal();
         renderBill();
         showToast(`เรียกคืนบิล "${picked.name || 'บิลที่พักไว้'}" แล้ว`);
-      };
+      });
     });
     $('modal-body').querySelectorAll('[data-del]').forEach(btn => {
-      btn.onclick = () => {
-        const idx = Number(btn.dataset.del);
-        state.heldBills.splice(idx, 1);
-        saveState(state);
+      const { id } = state.heldBills[Number(btn.dataset.del)];
+      btn.onclick = () => runChange(next => {
+        next.heldBills.splice(heldIndex(next, id), 1);
+      }, () => {
         renderBill();
         openHeldBillsModal();
-      };
+      });
     });
     $('m-held-close').onclick = closeTagModal;
     $('tag-modal').hidden = false;
@@ -2767,30 +2894,240 @@ td {
   let payMethod = 'cash';
   let payCashInput = 0;
   let payTransferConfirmed = false;
+  let specialPayment = null;
+  let confirmingPayment = false;
 
   const ACCOUNT_BOX_TEXT = {
     food: 'หมวดขนม / เครื่องดื่ม: ใช้กล่องเงินสดและบัญชีที่ 2 เท่านั้น',
     boardgame: 'หมวดบอร์ดเกม / การ์ด: ใช้กล่องเงินสดและบัญชีที่ 1 เท่านั้น'
   };
 
-  function makeFakeQrSvg() {
-    return `<svg viewBox="0 0 100 100" aria-label="QR Code จำลอง">
-      <rect width="100" height="100" fill="#fff"/>
-      <rect x="6" y="6" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
-      <rect x="13" y="13" width="12" height="12" fill="#0f172a"/>
-      <rect x="68" y="6" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
-      <rect x="75" y="13" width="12" height="12" fill="#0f172a"/>
-      <rect x="6" y="68" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
-      <rect x="13" y="75" width="12" height="12" fill="#0f172a"/>
-      <rect x="42" y="10" width="6" height="6" fill="#0f172a"/><rect x="52" y="10" width="6" height="6" fill="#0f172a"/>
-      <rect x="42" y="22" width="6" height="12" fill="#0f172a"/><rect x="54" y="26" width="6" height="6" fill="#0f172a"/>
-      <rect x="10" y="42" width="12" height="6" fill="#0f172a"/><rect x="28" y="42" width="10" height="6" fill="#0f172a"/>
-      <rect x="46" y="42" width="14" height="14" fill="#2563eb"/><rect x="66" y="42" width="10" height="6" fill="#0f172a"/>
-      <rect x="82" y="42" width="12" height="12" fill="#0f172a"/><rect x="14" y="54" width="18" height="6" fill="#0f172a"/>
-      <rect x="42" y="64" width="12" height="6" fill="#0f172a"/><rect x="62" y="62" width="6" height="14" fill="#0f172a"/>
-      <rect x="76" y="62" width="18" height="6" fill="#0f172a"/><rect x="42" y="78" width="6" height="14" fill="#0f172a"/>
-      <rect x="56" y="78" width="14" height="6" fill="#0f172a"/><rect x="76" y="78" width="12" height="14" fill="#0f172a"/>
-    </svg>`;
+  function sessionTotal(session, now) {
+    return calcFee(session, now).fee + (session.extras ?? []).reduce((total, item) =>
+      total + (getProduct(item.id)?.price ?? 0) * item.qty, 0);
+  }
+
+  function extrasHtml(session) {
+    return `<ul class="members-extra-list">${(session.extras ?? []).map(item => `
+      <li><span>${html(getProduct(item.id)?.name || item.id)} × ${item.qty}</span>
+        <button class="row-btn" type="button" data-extra-remove="${html(item.id)}" aria-label="ลดจำนวน ${html(getProduct(item.id)?.name || item.id)}">−</button></li>`).join('')}</ul>
+      <label class="field-label">เลือกสินค้า<select id="session-extra-product">${state.products.map(product =>
+        `<option value="${html(product.id)}"${product.stock > 0 ? '' : ' disabled'}>${html(product.name)} · ฿${product.price}</option>`).join('')}</select></label>
+      <button type="button" class="row-btn" id="session-extra-add">เพิ่มสินค้า</button>`;
+  }
+
+  function wireExtras(reference) {
+    const update = (id, amount) => runChange(next => {
+      const session = requireSession(next, reference);
+      session.extras ??= [];
+      const product = next.products.find(item => item.id === id);
+      const current = session.extras.find(item => item.id === id);
+      const qty = (current?.qty ?? 0) + amount;
+      if (amount > 0 && (!product || qty > product.stock)) throw new Error('สินค้าในสต็อกไม่พอ');
+      if (qty <= 0) session.extras = session.extras.filter(item => item.id !== id);
+      else if (current) current.qty = qty;
+      else session.extras.push({ id, qty });
+    }, () => {
+      openTagModal(reference.tag);
+      $('session-extras').open = true;
+      const select = $('session-extra-product');
+      if (select && [...select.options].some(option => option.value === id)) select.value = id;
+    });
+    $('session-extra-add').onclick = () => update($('session-extra-product').value, 1);
+    $('session-extras').querySelectorAll('[data-extra-remove]').forEach(button => {
+      button.onclick = () => update(button.dataset.extraRemove, -1);
+    });
+  }
+
+  function productLines(next, items) {
+    return items.map(item => {
+      const product = next.products.find(entry => entry.id === item.id);
+      const category = product && next.categories.find(entry => entry.id === product.category);
+      if (!product || item.qty > product.stock) throw new Error(`สต็อก ${product?.name || item.id} ไม่พอ กรุณาแก้ไขรายการ`);
+      return { ...item, name: product.name, price: product.price, account: category?.account || 'food', kind: 'product' };
+    });
+  }
+
+  function lineTotal(lines) {
+    return lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  }
+
+  function checkoutGroups(next, references, quotedAt) {
+    const extras = new Map();
+    const chargeLines = references.map(reference => {
+      const session = requireSession(next, reference);
+      for (const item of session.extras ?? []) {
+        extras.set(item.id, (extras.get(item.id) ?? 0) + item.qty);
+      }
+      return {
+        id: sessionKey(session), kind: 'service', account: 'boardgame', qty: 1,
+        name: `ค่าเล่นป้าย ${String(session.tag).padStart(2, '0')}${session.passUsageId ? ' (Save Pass)' : ''}`,
+        price: calcFee(session, quotedAt).fee
+      };
+    });
+    const products = productLines(next, [...extras].map(([id, qty]) => ({ id, qty })));
+    return ['boardgame', 'food'].flatMap(account => {
+      const lines = [...chargeLines, ...products].filter(line => line.account === account);
+      return lines.length ? [{ account, lines, total: lineTotal(lines) }] : [];
+    });
+  }
+
+  function beginSpecialPayment(intent) {
+    closeTagModal();
+    specialPayment = { ...intent, from: currentNav, confirmed: [] };
+    setPaymentMethod('cash');
+    currentNav = 'payment';
+    renderNav();
+    renderWorkspace();
+  }
+
+  function startPassPayment(memberId, packageId) {
+    const definition = packageDefinitions[packageId];
+    if (!definition) return;
+    beginSpecialPayment({
+      memberId, packageId, back: () => membership.detail(memberId),
+      groups: [{
+        account: 'boardgame', total: definition.price,
+        lines: [{ id: packageId, name: definition.name, price: definition.price, qty: 1, kind: 'membership' }]
+      }]
+    });
+  }
+
+  function checkoutSessions(references, actions) {
+    if (!references.length) return;
+    const quotedAt = Date.now();
+    try {
+      const current = references.map(reference => requireSession(state, reference));
+      if (current.some(session => session.passUsageId || session.extras?.length)) {
+        beginSpecialPayment({ references, quotedAt, groups: checkoutGroups(state, references, quotedAt), back: actions.back });
+        return;
+      }
+    } catch (error) {
+      showToast(error.message);
+      return;
+    }
+
+    // Existing quick checkout for regular customers without items on their tag.
+    runChange(next => {
+      let total = 0;
+      for (const reference of references) {
+        const session = requireSession(next, reference);
+        if (session.passUsageId || session.extras?.length) throw new Error('รายการป้ายเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
+        total += calcFee(session, quotedAt).fee;
+        delete next.sessions[session.tag];
+      }
+      next.todaySales += total;
+      return total;
+    }, total => {
+      closeTagModal();
+      renderWorkspace();
+      if (actions.reopen) openTableModal(actions.tableId);
+      showToast(`รับชำระ ${references.length} ป้าย จำนวน ฿${total.toLocaleString('th-TH')} เรียบร้อย`);
+    });
+  }
+
+  function paymentGroup() {
+    return specialPayment?.groups[specialPayment.confirmed.length] ??
+      { account: getCartAccount() || 'food', total: getCartTotals().total };
+  }
+
+  function setPaymentMethod(method) {
+    const { total } = paymentGroup();
+    payMethod = method;
+    payCashInput = method === 'mixed' ? Math.floor(total / 2) : total;
+    payTransferConfirmed = false;
+  }
+
+  function paymentReady(total) {
+    if (total === 0 && specialPayment) return true;
+    if (payMethod === 'cash') return Number.isFinite(payCashInput) && payCashInput >= total;
+    if (payMethod === 'transfer') return payTransferConfirmed;
+    return Number.isFinite(payCashInput) && payCashInput >= 0 && payCashInput <= total &&
+      (payCashInput === total || payTransferConfirmed);
+  }
+
+  function createReceipt(next, group, confirmation) {
+    next.billSeq++;
+    const { account, lines, total, category } = group;
+    const role = currentRole();
+    for (const line of lines) {
+      if (line.kind === 'product') next.products.find(product => product.id === line.id).stock -= line.qty;
+    }
+    const receipt = {
+      id: `POS-${String(next.billSeq).padStart(5, '0')}`, at: Date.now(), account, category,
+      total, count: lines.reduce((count, line) => count + line.qty, 0), by: ROLES[role].name,
+      items: lines, ...confirmation
+    };
+    next.todaySales += total;
+    next.salesHistory.unshift(receipt);
+    return receipt;
+  }
+
+  function paymentConfirmation(total) {
+    if (!total && specialPayment) return { method: 'none' };
+    if (payMethod === 'cash') return { method: 'cash', cashReceived: payCashInput, change: payCashInput - total };
+    if (payMethod === 'mixed') return { method: 'mixed', cashPart: payCashInput, transferPart: total - payCashInput };
+    return { method: 'transfer' };
+  }
+
+  async function confirmPayment() {
+    if (currentNav !== 'payment' || confirmingPayment || (!specialPayment && !cart.length)) return;
+    const pending = specialPayment;
+    const { total } = paymentGroup();
+    if (!paymentReady(total)) return;
+    const confirmation = paymentConfirmation(total);
+
+    if (pending && pending.confirmed.length < pending.groups.length - 1) {
+      pending.confirmed.push(confirmation);
+      setPaymentMethod('cash');
+      renderPayment();
+      return;
+    }
+
+    const items = cart.map(item => ({ ...item }));
+    confirmingPayment = true;
+    updatePayConfirmState(total);
+    try {
+      const receipts = await transact(next => {
+        if (currentNav !== 'payment' || pending !== specialPayment) throw new Error('ยกเลิกการชำระเงินแล้ว');
+        if (pending?.references) {
+          const fresh = checkoutGroups(next, pending.references, pending.quotedAt);
+          if (JSON.stringify(fresh) !== JSON.stringify(pending.groups)) throw new Error('ยอดหรือรายการเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
+          const confirmations = [...pending.confirmed, confirmation];
+          const saved = fresh.map((group, index) => createReceipt(next, { ...group, category: 'Checkout' }, confirmations[index]));
+          for (const reference of pending.references) {
+            const session = requireSession(next, reference);
+            if (session.passUsageId) completePass(next, session, currentRole(), Date.now());
+            delete next.sessions[session.tag];
+          }
+          return saved;
+        }
+        if (pending?.packageId) {
+          const receipt = createReceipt(next, { ...pending.groups[0], category: 'Membership / Save Pass' }, confirmation);
+          sellPass(next, pending.memberId, pending.packageId, receipt, currentRole());
+          return [receipt];
+        }
+        const lines = productLines(next, items);
+        const account = lines[0].account;
+        if (lineTotal(lines) !== total || lines.some(line => line.account !== account) || account !== paymentGroup().account) {
+          throw new Error('ยอดหรือหมวดสินค้าเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
+        }
+        return [createReceipt(next, { account, lines, total, category: 'Sales' }, confirmation)];
+      });
+      if (!pending) cart = [];
+      specialPayment = null;
+      currentNav = pending?.from ?? 'sales';
+      renderNav();
+      renderWorkspace();
+      const paid = receipts.reduce((sum, receipt) => sum + receipt.total, 0);
+      showToast(`เสร็จสิ้น · ฿${paid.toLocaleString('th-TH')}`);
+      openReceiptModal(receipts, pending);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      confirmingPayment = false;
+      if (currentNav === 'payment') updatePayConfirmState(paymentGroup().total);
+    }
   }
 
   function openQuickPayModal(method) {
@@ -2798,10 +3135,8 @@ td {
       showToast('กรุณาเพิ่มสินค้าก่อนชำระเงิน');
       return;
     }
-    const { total } = getCartTotals();
-    payMethod = method || 'cash';
-    payCashInput = method === 'mixed' ? Math.floor(total / 2) : total;
-    payTransferConfirmed = false;
+    specialPayment = null;
+    setPaymentMethod(method || 'cash');
     currentNav = 'payment';
     renderNav();
     renderWorkspace();
@@ -2809,24 +3144,23 @@ td {
 
   function updatePayConfirmState(total) {
     const btn = $('pay-confirm-btn');
-    btn.textContent = `ยืนยันรับเงิน ฿${total.toLocaleString('th-TH')}`;
-    if (payMethod === 'cash') {
-      btn.disabled = payCashInput < total;
-    } else if (payMethod === 'transfer') {
-      btn.disabled = !payTransferConfirmed;
-    } else {
-      const cashPart = Math.max(0, Number(payCashInput) || 0);
-      const transferPart = Math.max(0, total - cashPart);
-      btn.disabled = transferPart > 0 ? !payTransferConfirmed : false;
-    }
+    const multiple = specialPayment && specialPayment.confirmed.length < specialPayment.groups.length - 1;
+    btn.textContent = total === 0 && specialPayment ? 'ยืนยันเช็กเอาต์ ฿0' : `ยืนยันรับเงิน ฿${total.toLocaleString('th-TH')}`;
+    if (multiple) btn.textContent = total === 0 ? 'ไปยังบัญชีถัดไป' : btn.textContent + ' และไปต่อ';
+    btn.disabled = confirmingPayment || !paymentReady(total);
   }
 
   function renderPayPanel() {
-    const { total } = getCartTotals();
-    const acct = getCartAccount() || 'food';
+    const { total, account: acct } = paymentGroup();
     const acctNo = acct === 'boardgame' ? 'บัญชีที่ 1 (บอร์ดเกม / การ์ด)' : 'บัญชีที่ 2 (ขนม / เครื่องดื่ม)';
     const panel = $('pay-panel');
-
+    const zeroCheckout = total === 0 && Boolean(specialPayment);
+    $('pay-method-tabs').hidden = zeroCheckout;
+    if (zeroCheckout) {
+      panel.innerHTML = '<div class="change-box"><span>ไม่มีค่าเรียกเก็บสำหรับบัญชีนี้</span><strong>฿0</strong></div>';
+      updatePayConfirmState(total);
+      return;
+    }
     document.querySelectorAll('.pay-tab').forEach(t => {
       t.classList.toggle('active', t.dataset.method === payMethod);
     });
@@ -2892,7 +3226,7 @@ td {
       const transferPart = Math.max(0, total - cashPart);
       panel.innerHTML = `
         <label class="field-label" style="margin-bottom:0">ยอดเงินสด (บาท)
-          <input type="number" id="pay-mix-cash" min="0" step="1" value="${cashPart}">
+          <input type="number" id="pay-mix-cash" min="0" max="${total}" step="1" value="${cashPart}">
         </label>
         <div class="change-box">
           <span>ยอดสแกนโอน (${acct === 'boardgame' ? 'บัญชีที่ 1' : 'บัญชีที่ 2'})</span>
@@ -2919,30 +3253,34 @@ td {
   }
 
   function renderPayment() {
-    if (!cart.length) {
+    if (!specialPayment && !cart.length) {
       currentNav = 'sales';
       renderWorkspace();
       return;
     }
-    const { total } = getCartTotals();
-    const acct = getCartAccount() || 'food';
-    const nextBillId = `POS-${String(state.billSeq + 1).padStart(5, '0')}`;
+    const { total, account: acct, lines } = paymentGroup();
+    const position = specialPayment?.confirmed.length ?? 0;
+    const nextBillId = `POS-${String(state.billSeq + position + 1).padStart(5, '0')}`;
+    $('pay-back-pos').textContent = specialPayment ? 'ยกเลิกการชำระเงิน' : '← กลับแก้ไขบิล';
+    $('pay-progress').hidden = !specialPayment || specialPayment.groups.length < 2;
+    $('pay-progress').textContent = specialPayment ? `บัญชีที่ ${position + 1} จาก ${specialPayment.groups.length} · บันทึกใบเสร็จพร้อมกันเมื่อยืนยันครบ` : '';
+    $('pay-confirm-note').textContent = specialPayment?.packageId ? 'เปิดใช้งานแพ็กเกจหลังยืนยันรับเงิน' :
+      specialPayment ? 'ปิดป้ายและบันทึกการใช้สิทธิ์หลังยืนยันครบ' : 'ระบบออกใบเสร็จและตัดสต็อกหลังยืนยัน';
     const u = localStorage.getItem(SESSION_KEY) || 'staff';
     const cashier = (ROLES[u] && ROLES[u].name) || u;
 
     $('page-title').textContent = 'ชำระเงิน';
     $('page-sub').textContent = `บิล ${nextBillId} · ${ACCOUNT_LABEL[acct]}`;
 
-    const rows = cart.map(item => {
-      const p = getProduct(item.id);
-      if (!p) return '';
-      return `<tr>
-        <td><strong>${p.name}</strong></td>
+    const rows = (lines ?? cart.flatMap(item => {
+      const product = getProduct(item.id);
+      return product ? [{ ...item, name: product.name, price: product.price }] : [];
+    })).map(item => `<tr>
+        <td><strong>${html(item.name)}</strong></td>
         <td style="text-align:center">${item.qty}</td>
-        <td style="text-align:right">฿${p.price}</td>
-        <td style="text-align:right;font-weight:700">฿${p.price * item.qty}</td>
-      </tr>`;
-    }).join('');
+        <td style="text-align:right">฿${item.price}</td>
+        <td style="text-align:right;font-weight:700">฿${item.price * item.qty}</td>
+      </tr>`).join('');
     $('pay-items-body').innerHTML = rows;
     $('pay-total').textContent = `฿${total.toLocaleString('th-TH')}`;
     const banner = $('pay-acct-banner');
@@ -2955,45 +3293,39 @@ td {
     renderPayPanel();
   }
 
-  function openReceiptModal(receipt) {
-    const methodLabel = receipt.method === 'cash' ? 'เงินสด' : receipt.method === 'transfer' ? 'สแกนจ่าย / เงินโอน' : 'ชำระแบบผสม';
-    const itemRows = receipt.items.map(it => {
-      const p = getProduct(it.id);
-      const name = p ? p.name : it.id;
-      const line = p ? p.price * it.qty : 0;
-      return `<tr><td>${name} × ${it.qty}</td><td style="text-align:right">฿${line}</td></tr>`;
-    }).join('');
-
+  function openReceiptModal(receipts, intent) {
+    const methodLabels = { cash: 'เงินสด', transfer: 'สแกนจ่าย / เงินโอน', mixed: 'ชำระแบบผสม', none: 'ไม่มียอดเรียกเก็บ' };
     $('modal-title').textContent = 'ใบเสร็จดิจิทัล';
     const badge = $('modal-status');
     badge.className = 'status-badge free';
-    badge.textContent = 'ชำระสำเร็จ';
-    $('modal-body').innerHTML = `
-      <div class="receipt-box">
+    badge.textContent = 'เสร็จสิ้น';
+    const receiptBoxes = receipts.map(receipt => {
+      const itemRows = receipt.items.map(item =>
+        `<tr><td>${html(item.name)} × ${item.qty}</td><td style="text-align:right">฿${item.price * item.qty}</td></tr>`).join('');
+      return `<div class="receipt-box">
         <div style="text-align:center;margin-bottom:8px">
           <strong>WAROX POS</strong><br>
-          <small style="color:#64748b">${receipt.id} · ${formatTime(receipt.at)} น. · โดย ${receipt.by}</small><br>
-          <small style="color:#64748b">${ACCOUNT_LABEL[receipt.account]} · ${methodLabel}</small>
+          <small style="color:#64748b">${receipt.id} · ${formatTime(receipt.at)} น. · โดย ${html(receipt.by)}</small><br>
+          <small style="color:#64748b">${ACCOUNT_LABEL[receipt.account]} · ${methodLabels[receipt.method]}</small>
+          ${receipt.category === 'Membership / Save Pass' ? `<br><small>${receipt.category}</small>` : ''}
         </div>
         <table><tbody>${itemRows}</tbody></table>
-        <div class="receipt-total">
-          <span>ยอดสุทธิ</span>
-          <span>฿${receipt.total.toLocaleString('th-TH')}</span>
-        </div>
+        <div class="receipt-total"><span>ยอดสุทธิ</span><span>฿${receipt.total.toLocaleString('th-TH')}</span></div>
         ${receipt.method === 'cash' ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px;color:#475569"><span>รับเงิน ฿${receipt.cashReceived.toLocaleString('th-TH')}</span><span>เงินทอน ฿${receipt.change.toLocaleString('th-TH')}</span></div>` : ''}
         ${receipt.method === 'mixed' ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px;color:#475569"><span>เงินสด ฿${receipt.cashPart.toLocaleString('th-TH')}</span><span>โอน ฿${receipt.transferPart.toLocaleString('th-TH')}</span></div>` : ''}
-      </div>
+      </div>`;
+    }).join('');
+    $('modal-body').innerHTML = `
+      <div class="members-data">${receiptBoxes}</div>
       <div class="modal-actions">
-        <button type="button" class="btn-primary" id="r-new-sale">ขายบิลใหม่</button>
+        <button type="button" class="btn-primary" id="r-new-sale">${intent?.memberId ? 'กลับรายละเอียดสมาชิก' : intent ? 'ปิดใบเสร็จ' : 'ขายบิลใหม่'}</button>
         <button type="button" class="btn-ghost" id="r-go-dash">กลับหน้าภาพรวม</button>
       </div>
     `;
     $('r-new-sale').onclick = () => {
       closeTagModal();
-      currentNav = 'sales';
-      renderNav();
-      renderWorkspace();
-      $('pos-search').focus();
+      if (intent?.memberId) membership.detail(intent.memberId);
+      else if (!intent) $('pos-search').focus();
     };
     $('r-go-dash').onclick = () => {
       closeTagModal();
@@ -3133,6 +3465,7 @@ td {
     }
     if (ciSelected.includes(tagNum)) {
       ciSelected = ciSelected.filter(t => t !== tagNum);
+      ciPassDrafts.delete(tagNum);
     } else {
       ciSelected.push(tagNum);
       ciSelected.sort((a, b) => a - b);
@@ -3213,6 +3546,7 @@ td {
       <label class="field-label" style="margin-bottom:12px">หมายเหตุ (ไม่บังคับ)
         <input type="text" id="ci-note" placeholder="เช่น มาเป็นกลุ่ม, รอเพื่อน">
       </label>
+      ${ciSelected.map(passPickerHtml).join('')}
       <div class="modal-info" style="margin-bottom:14px">
         <div><span>เวลาเข้า</span><strong class="mono-time">${formatTime(now)} น.</strong></div>
         <div><span>จำนวน</span><strong>${ciSelected.length} คน</strong></div>
@@ -3223,32 +3557,33 @@ td {
       </div>
     `;
 
+    const passSelection = wirePassPickers(panelBody, () => state, ciPassDrafts);
     panelBody.querySelectorAll('[data-unpick]').forEach(btn => {
       btn.onclick = () => {
         const t = Number(btn.dataset.unpick);
         ciSelected = ciSelected.filter(x => x !== t);
+        ciPassDrafts.delete(t);
         renderCheckin();
       };
     });
-    $('ci-cancel-btn').onclick = () => {
-      ciSelected = [];
-      renderCheckin();
+    $('ci-cancel-btn').onclick = clearCheckin;
+    $('ci-start-btn').onclick = event => {
+      const button = event.currentTarget;
+      const details = { table: $('ci-table').value, promo: $('ci-promo').value, note: $('ci-note').value.trim() };
+      const tags = [...ciSelected];
+      const selection = new Map(tags.map(tag => [tag, passSelection(tag)]));
+      button.disabled = true;
+      runChange(next => startSessions(next, tags, details, selection), () => {
+        clearCheckin();
+        showToast(`เริ่มจับเวลา ${tags.length} ป้าย (${tags.map(t => String(t).padStart(2, '0')).join(', ')}) ที่ ${details.table} แล้ว`);
+      }).finally(() => { button.disabled = false; });
     };
-    $('ci-start-btn').onclick = () => {
-      const table = $('ci-table').value;
-      const promo = $('ci-promo').value;
-      const note = $('ci-note').value.trim();
-      const startedAt = Date.now();
-      for (const tag of ciSelected) {
-        state.sessions[tag] = { tag, table, promo, note, startedAt, status: 'playing' };
-      }
-      const count = ciSelected.length;
-      const tagsLabel = ciSelected.map(t => String(t).padStart(2, '0')).join(', ');
-      ciSelected = [];
-      saveState(state);
-      renderCheckin();
-      showToast(`เริ่มจับเวลา ${count} ป้าย (${tagsLabel}) ที่ ${table} แล้ว`);
-    };
+  }
+
+  function clearCheckin() {
+    ciSelected = [];
+    ciPassDrafts.clear();
+    renderCheckin();
   }
 
   // ---- 06 Table Management Rendering & Detail Modal ----
@@ -3332,7 +3667,6 @@ td {
   }
 
   function openTableModal(tableId) {
-    const now = Date.now();
     const members = Object.values(state.sessions)
       .filter(s => s.table === tableId)
       .sort((a, b) => a.tag - b.tag);
@@ -3357,7 +3691,8 @@ td {
       const curNow = Date.now();
       let selTotal = 0;
       const rows = members.map(m => {
-        const { fee, elapsedMs } = calcFee(m, curNow);
+        const { elapsedMs } = calcFee(m, curNow);
+        const fee = sessionTotal(m, curNow);
         const st = effectiveStatus(m, curNow);
         const checked = picked.has(m.tag);
         if (checked) selTotal += fee;
@@ -3367,7 +3702,7 @@ td {
             <div class="tb-member-info">
               <span class="tag-pill ${st}">${String(m.tag).padStart(2, '0')}</span>
               <span class="mono-time">${formatDurationSec(elapsedMs)}</span>
-              <small>· ฿${fee}</small>
+              <small>· ฿${fee}${m.passUsageId ? ' · Save Pass' : ''}</small>
             </div>
             <button type="button" class="row-btn pay" data-pay-one="${m.tag}">ชำระ</button>
           </div>
@@ -3405,49 +3740,27 @@ td {
         };
       });
       $('modal-body').querySelectorAll('[data-pay-one]').forEach(btn => {
-        btn.onclick = () => {
-          const t = Number(btn.dataset.payOne);
-          const s = state.sessions[t];
-          if (!s) return;
-          const { fee } = calcFee(s, Date.now());
-          state.todaySales += fee;
-          delete state.sessions[t];
-          saveState(state);
-          showToast(`รับชำระป้าย ${String(t).padStart(2, '0')} จำนวน ฿${fee} เรียบร้อย`);
-          openTableModal(tableId);
-          renderTables();
-        };
+        btn.onclick = () => checkoutSessions(members.filter(item => item.tag === Number(btn.dataset.payOne)), {
+          back: () => openTableModal(tableId), reopen: true, tableId
+        });
       });
       $('tb-sel-all').onclick = () => { picked = new Set(members.map(m => m.tag)); draw(); };
       $('tb-sel-none').onclick = () => { picked.clear(); draw(); };
       $('tb-move-btn').onclick = () => {
         if (!picked.size) return;
         const dest = $('tb-move-dest').value;
-        for (const t of picked) {
-          if (state.sessions[t]) state.sessions[t].table = dest;
-        }
-        saveState(state);
-        showToast(`ย้าย ${picked.size} ป้าย จาก ${tableId} ไป ${dest} แล้ว (เวลาเริ่มเดิม)`);
-        closeTagModal();
-        renderTables();
+        const moving = members.filter(member => picked.has(member.tag));
+        runChange(next => {
+          for (const session of moving) requireSession(next, session).table = dest;
+        }, () => {
+          showToast(`ย้าย ${moving.length} ป้าย จาก ${tableId} ไป ${dest} แล้ว (เวลาเริ่มเดิม)`);
+          closeTagModal();
+          renderTables();
+        });
       };
-      $('tb-pay-sel').onclick = () => {
-        if (!picked.size) return;
-        let total = 0;
-        const count = picked.size;
-        const ts = Date.now();
-        for (const t of picked) {
-          const s = state.sessions[t];
-          if (!s) continue;
-          total += calcFee(s, ts).fee;
-          delete state.sessions[t];
-        }
-        state.todaySales += total;
-        saveState(state);
-        showToast(`รับชำระรวม ${count} คน จำนวน ฿${total.toLocaleString('th-TH')} เรียบร้อย`);
-        closeTagModal();
-        renderTables();
-      };
+      $('tb-pay-sel').onclick = () => checkoutSessions(members.filter(item => picked.has(item.tag)), {
+        back: () => openTableModal(tableId)
+      });
       $('tb-close').onclick = closeTagModal;
     };
 
@@ -3457,6 +3770,7 @@ td {
 
   let hubTab = 'tables'; // 'tables' | 'tags'
   let ciDefaultTable = 'T01';
+  const ciPassDrafts = new Map();
 
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
@@ -3466,9 +3780,12 @@ td {
     const isDash = currentNav === 'dashboard';
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
+    const isMembers = currentNav === 'members';
+    if (!isPay) specialPayment = null;
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
+    $('app-shell').classList.toggle('members-context', isMembers || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('.hub-tab').forEach(btn => {
@@ -3478,14 +3795,17 @@ td {
     $('dashboard-view').hidden = !isDash;
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
+    $('members-view').hidden = !isMembers;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers;
 
     if (isDash) {
       renderDashboard();
     } else if (isSales) {
       renderSales();
+    } else if (isMembers) {
+      membership.render();
     } else if (isPay) {
       renderPayment();
     } else if (showTables) {
@@ -3543,27 +3863,30 @@ td {
         <label class="field-label" style="margin-bottom:4px">โปรโมชั่น
           <select id="m-promo">${promoOpts}</select>
         </label>
+        ${passPickerHtml(tagNum)}
         <div class="modal-actions">
           <button type="button" class="btn-green" id="m-checkin">เริ่มจับเวลา</button>
           <button type="button" class="btn-ghost" id="m-close">ปิด</button>
         </div>
       `;
-      $('m-checkin').onclick = () => {
-        state.sessions[tagNum] = {
-          tag: tagNum,
-          table: $('m-table').value,
-          promo: $('m-promo').value,
-          startedAt: Date.now(),
-          status: 'playing'
-        };
-        saveState(state);
-        closeTagModal();
-        renderDashboard();
-        showToast(`เริ่มจับเวลาป้าย ${padNum} (${$('m-table').value})`);
+      const passSelection = wirePassPickers(body, () => state);
+      $('m-checkin').onclick = event => {
+        const button = event.currentTarget;
+        const details = { table: $('m-table').value, promo: $('m-promo').value };
+        const selection = new Map([[tagNum, passSelection(tagNum)]]);
+        button.disabled = true;
+        runChange(next => startSessions(next, [tagNum], details, selection), () => {
+          closeTagModal();
+          renderWorkspace();
+          showToast(`เริ่มจับเวลาป้าย ${padNum} (${details.table})`);
+        }).finally(() => { button.disabled = false; });
       };
       $('m-close').onclick = closeTagModal;
     } else {
       const { fee, mins } = calcFee(s, now);
+      const total = sessionTotal(s, now);
+      const passUse = state.passUsage.find(use => use.usageId === s.passUsageId);
+      const pass = passUse && state.memberPackages.find(pack => pack.memberPackageId === passUse.memberPackageId);
       const editTableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === s.table ? ' selected' : ''}>${t.label}</option>`).join('');
       const editPromoOpts = Object.entries(PROMOS)
         .map(([k, v]) => `<option value="${k}"${k === s.promo ? ' selected' : ''}>${v.label}</option>`)
@@ -3578,74 +3901,70 @@ td {
         <label class="field-label" style="margin-bottom:10px">ย้ายโต๊ะ / เปลี่ยนโต๊ะ
           <select id="m-edit-table">${editTableOpts}</select>
         </label>
-        <label class="field-label" style="margin-bottom:6px">โปรโมชั่น
+        ${pass ? `<p class="members-pass-hint"><strong>${passUse.memberId} · ${packageDefinitions[pass.packageId].name}</strong>
+          · ${passUse.reusedFrom ? 'เข้าซ้ำวันนี้' : 'สำรองสิทธิ์แล้ว'}</p>` : `<label class="field-label" style="margin-bottom:6px">โปรโมชั่น
           <select id="m-edit-promo">${editPromoOpts}</select>
-        </label>
+        </label>`}
+        <details class="members-pass-picker" id="session-extras"${s.extras?.length ? ' open' : ''}>
+          <summary>อาหาร เครื่องดื่ม และสินค้าในบิล</summary>
+          ${extrasHtml(s)}
+        </details>
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="m-save-edit">บันทึกการแก้ไข</button>
           ${status !== 'checkout'
             ? `<button type="button" class="btn-danger" id="m-mark-checkout">เปลี่ยนเป็นรอชำระ</button>`
-            : `<button type="button" class="btn-green" id="m-pay">ยืนยันชำระ ฿${fee} · คืนป้าย</button>`
+            : `<button type="button" class="btn-green" id="m-pay">${pass || s.extras?.length ? 'ชำระ' : 'ยืนยันชำระ'} ฿${total} · คืนป้าย</button>`
           }
           <div class="row">
             ${status === 'checkout'
               ? `<button type="button" class="btn-ghost" id="m-back-play">กลับไปกำลังเล่น</button>`
-              : `<button type="button" class="btn-green" id="m-pay">ชำระ ฿${fee}</button>`
+              : `<button type="button" class="btn-green" id="m-pay">ชำระ ฿${total}</button>`
             }
             <button type="button" class="btn-ghost" id="m-cancel-tag" style="color:#dc2626">ยกเลิกป้าย</button>
           </div>
           <button type="button" class="btn-ghost" id="m-close">ปิด</button>
         </div>
       `;
+      wireExtras(s);
       $('m-save-edit').onclick = () => {
-        const nextTable = $('m-edit-table').value;
-        const nextPromo = $('m-edit-promo').value;
-        const oldTable = state.sessions[tagNum].table;
-        state.sessions[tagNum].table = nextTable;
-        state.sessions[tagNum].promo = nextPromo;
-        saveState(state);
-        closeTagModal();
-        renderDashboard();
-        showToast(oldTable !== nextTable
-          ? `ย้ายป้าย ${padNum} จาก ${oldTable} ไป ${nextTable} แล้ว (เวลาเริ่มเดิม)`
-          : `บันทึกการแก้ไขป้าย ${padNum} แล้ว`);
+        const table = $('m-edit-table').value;
+        const promo = $('m-edit-promo')?.value;
+        runChange(next => {
+          const session = requireSession(next, s);
+          session.table = table;
+          if (promo && !session.passUsageId) session.promo = promo;
+        }, () => {
+          closeTagModal();
+          renderWorkspace();
+          showToast(s.table !== table
+            ? `ย้ายป้าย ${padNum} จาก ${s.table} ไป ${table} แล้ว (เวลาเริ่มเดิม)`
+            : `บันทึกการแก้ไขป้าย ${padNum} แล้ว`);
+        });
       };
       $('m-cancel-tag').onclick = () => {
         if (!confirm(`ยกเลิกการเปิดป้าย ${padNum} (${s.table}) ใช่ไหม?\nระบบจะคืนป้ายเป็นว่างโดยไม่บวกยอดขาย`)) return;
-        delete state.sessions[tagNum];
-        saveState(state);
-        closeTagModal();
-        renderDashboard();
-        showToast(`ยกเลิกป้าย ${padNum} และคืนสถานะว่างแล้ว`);
+        runChange(next => {
+          const session = requireSession(next, s);
+          if (session.passUsageId) cancelPass(next, session, currentRole(), Date.now());
+          delete next.sessions[tagNum];
+        }, () => {
+          closeTagModal();
+          renderWorkspace();
+          showToast(`ยกเลิกป้าย ${padNum} และคืนสถานะว่างแล้ว`);
+        });
       };
-      if ($('m-mark-checkout')) {
-        $('m-mark-checkout').onclick = () => {
-          state.sessions[tagNum].status = 'checkout';
-          saveState(state);
+      for (const [id, status] of [['m-mark-checkout', 'checkout'], ['m-back-play', 'playing']]) {
+        const button = $(id);
+        if (!button) continue;
+        button.onclick = () => runChange(next => {
+          requireSession(next, s).status = status;
+        }, () => {
           closeTagModal();
-          renderDashboard();
-          showToast(`ป้าย ${padNum} เปลี่ยนเป็นรอชำระ`);
-        };
+          renderWorkspace();
+          showToast(`ป้าย ${padNum} เปลี่ยนเป็น${STATUS_LABEL[status]}`);
+        });
       }
-      if ($('m-back-play')) {
-        $('m-back-play').onclick = () => {
-          state.sessions[tagNum].status = 'playing';
-          saveState(state);
-          closeTagModal();
-          renderDashboard();
-          showToast(`ป้าย ${padNum} กลับสู่สถานะกำลังเล่น`);
-        };
-      }
-      if ($('m-pay')) {
-        $('m-pay').onclick = () => {
-          state.todaySales += fee;
-          delete state.sessions[tagNum];
-          saveState(state);
-          closeTagModal();
-          renderDashboard();
-          showToast(`รับชำระป้าย ${padNum} จำนวน ฿${fee} เรียบร้อย`);
-        };
-      }
+      $('m-pay')?.addEventListener('click', () => checkoutSessions([s], { back: () => openTagModal(tagNum) }));
       $('m-close').onclick = closeTagModal;
     }
 
@@ -3654,6 +3973,7 @@ td {
 
   function closeTagModal() {
     $('tag-modal').hidden = true;
+    $('modal-body').closest('.modal').classList.remove('members-dialog');
     selectedTag = null;
   }
 
@@ -3802,7 +4122,7 @@ td {
         return;
       }
       const newProd = {
-        id: 'p-' + Date.now(),
+        id: 'p-' + crypto.randomUUID(),
         name,
         category,
         price,
@@ -3810,15 +4130,18 @@ td {
         lowThreshold: 5,
         barcode: code
       };
-      state.products.unshift(newProd);
-      saveState(state);
-      closeTagModal();
-      posQuery = '';
-      $('pos-search').value = '';
-      tryAddToCart(newProd);
-      renderSales();
-      playBeep(true);
-      showToast(`เพิ่ม ${name} พร้อมบาร์โค้ดแล้ว`);
+      runChange(next => {
+        if (next.products.some(product => product.barcode === code)) throw new Error('บาร์โค้ดนี้ถูกเพิ่มแล้ว');
+        next.products.unshift(newProd);
+      }, () => {
+        closeTagModal();
+        posQuery = '';
+        $('pos-search').value = '';
+        tryAddToCart(newProd);
+        renderSales();
+        playBeep(true);
+        showToast(`เพิ่ม ${name} พร้อมบาร์โค้ดแล้ว`);
+      });
     };
     $('sc-close').onclick = () => {
       closeTagModal();
@@ -3871,6 +4194,9 @@ td {
   };
 
   $('btn-switch-user').onclick = () => {
+    closeTagModal();
+    specialPayment = null;
+    ciPassDrafts.clear();
     localStorage.removeItem(SESSION_KEY);
     $('username').value = '';
     $('error').textContent = '';
@@ -3879,6 +4205,9 @@ td {
   };
 
   $('btn-logout').onclick = () => {
+    closeTagModal();
+    specialPayment = null;
+    ciPassDrafts.clear();
     localStorage.removeItem(SESSION_KEY);
     $('username').value = '';
     $('error').textContent = '';
@@ -3905,51 +4234,19 @@ td {
 
   $('pos-pay').onclick = () => openQuickPayModal('cash');
   $('pay-back-pos').onclick = () => {
-    currentNav = 'sales';
+    const pending = specialPayment;
+    currentNav = pending?.from ?? 'sales';
     renderNav();
     renderWorkspace();
+    pending?.back();
   };
   document.querySelectorAll('.pay-tab').forEach(tab => {
     tab.onclick = () => {
-      payMethod = tab.dataset.method;
-      payTransferConfirmed = false;
-      const { total } = getCartTotals();
-      payCashInput = payMethod === 'mixed' ? Math.floor(total / 2) : total;
+      setPaymentMethod(tab.dataset.method);
       renderPayPanel();
     };
   });
-  $('pay-confirm-btn').onclick = () => {
-    if (!cart.length) return;
-    const { total, count } = getCartTotals();
-    const acct = getCartAccount() || 'food';
-    const u = localStorage.getItem(SESSION_KEY) || 'staff';
-    const cashier = (ROLES[u] && ROLES[u].name) || u;
-    state.billSeq += 1;
-    for (const item of cart) {
-      const p = getProduct(item.id);
-      if (p) p.stock = Math.max(0, p.stock - item.qty);
-    }
-    state.todaySales += total;
-    const receipt = {
-      id: `POS-${String(state.billSeq).padStart(5, '0')}`,
-      at: Date.now(),
-      account: acct,
-      method: payMethod,
-      total,
-      count,
-      by: cashier,
-      cashReceived: payMethod === 'cash' ? payCashInput : 0,
-      change: payMethod === 'cash' ? Math.max(0, payCashInput - total) : 0,
-      cashPart: payMethod === 'mixed' ? Math.max(0, payCashInput) : 0,
-      transferPart: payMethod === 'mixed' ? Math.max(0, total - Math.max(0, payCashInput)) : 0,
-      items: cart.map(i => ({ ...i }))
-    };
-    state.salesHistory.unshift(receipt);
-    cart = [];
-    saveState(state);
-    showToast(`รับชำระเรียบร้อย · ฿${total.toLocaleString('th-TH')}`);
-    openReceiptModal(receipt);
-  };
+  $('pay-confirm-btn').onclick = confirmPayment;
   $('pos-hold').onclick = openHoldBillModal;
   $('pos-held-list').onclick = openHeldBillsModal;
   $('pos-clear').onclick = () => {
@@ -3991,10 +4288,7 @@ td {
   document.querySelectorAll('[data-pick]').forEach(btn => {
     btn.onclick = () => pickNextFreeTags(Number(btn.dataset.pick));
   });
-  $('ci-clear-sel').onclick = () => {
-    ciSelected = [];
-    renderCheckin();
-  };
+  $('ci-clear-sel').onclick = clearCheckin;
   $('ci-search').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -4025,6 +4319,18 @@ td {
     }
   }, 1000);
 
+  window.addEventListener('storage', event => {
+    if (event.key !== STATE_KEY) return;
+    state = loadState();
+    const editingCheckin = currentNav === 'checkin' && hubTab === 'tags' && ciSelected.length;
+    if (!$('app-shell').hidden && $('tag-modal').hidden && currentNav !== 'payment' && !editingCheckin) renderWorkspace();
+  });
+
+  if (navigator.locks && localStorage.getItem(STATE_KEY) === null) {
+    navigator.locks.request(STATE_KEY, () => {
+      if (localStorage.getItem(STATE_KEY) === null) localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    }).catch(error => showToast(error.message));
+  }
   renderShell();
 })();
 
