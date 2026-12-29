@@ -3,8 +3,8 @@ import { requestAdjustment, decideAdjustment } from './inventory.mjs';
 
 export const units = { boardgame: 'บอร์ดเกม / การ์ด', food: 'ขนม / เครื่องดื่ม', shared: 'ส่วนกลาง' };
 export const accounts = Object.freeze(Object.fromEntries([
-  ['cash-a', 'กล่องเงินสด A', 'boardgame', 'cash'], ['bank-a', 'บัญชีธนาคาร A', 'boardgame', 'transfer'],
-  ['cash-b', 'กล่องเงินสด B', 'food', 'cash'], ['bank-b', 'บัญชีธนาคาร B', 'food', 'transfer']
+  ['cash-a', 'กล่องเงินสดบอร์ดเกมและการ์ด', 'boardgame', 'cash'], ['bank-a', 'บัญชีธนาคารบอร์ดเกมและการ์ด', 'boardgame', 'transfer'],
+  ['cash-b', 'กล่องเงินสดขนมและเครื่องดื่ม', 'food', 'cash'], ['bank-b', 'บัญชีธนาคารขนมและเครื่องดื่ม', 'food', 'transfer']
 ].map(([id, name, unit, method]) => [id, { id, name, unit, method }])));
 const staffRoles = ['owner', 'mee', 'manager', 'staff'];
 export const canViewFinance = role => ['owner', 'mee', 'manager'].includes(role);
@@ -23,7 +23,9 @@ export const financeKinds = {
   sale: 'รายรับจากการขาย', pass: 'เงินรับจากแพ็กเกจ', income: 'รายรับอื่น', expense: 'ค่าใช้จ่ายดำเนินงาน',
   opening: 'ยอดตั้งต้น', openingAdjustment: 'ปรับยอดตั้งต้น', transfer: 'โอนภายใน', capital: 'เติมทุน',
   drawings: 'ถอนทุน', purchase: 'จ่ายซื้อสินค้า', payablePayment: 'ชำระเจ้าหนี้', refund: 'คืนเงินลูกค้า',
-  reversal: 'กลับรายการ', stockLoss: 'ความเสียหายจากสต็อก', recognition: 'รับรู้รายได้ Save Pass'
+  reversal: 'กลับรายการ', stockLoss: 'ความเสียหายจากสต็อก', recognition: 'รับรู้รายได้ Save Pass',
+  cashCountOpening: 'ยอดตรวจนับตั้งต้น', cashDiscrepancy: 'ผลต่างตรวจนับเงินสด',
+  cashTransit: 'เงินรอนำฝาก', cashCustody: 'เงินนำออกไปดูแล'
 };
 const dateAt = time => shopDateTime(time).date;
 const trimmed = value => String(value ?? '').trim();
@@ -152,6 +154,9 @@ export function allocateReceipt(state, receiptId, input, actor, now) {
 export function recordOpening(state, input, actor, now) {
   allow(canConfigureFinance(actor));
   const account = requireAccount(input.account);
+  if (account.method==='cash' && state.cashClosing?.days.some(day=>['opening','open','closing'].includes(day.status))) {
+    throw new Error('กล่องเงินสดอยู่ในรอบประจำวัน กรุณาตรวจนับและจัดการผ่านหน้าเปิด–ปิดยอด');
+  }
   checkEffectiveDate(state, input.date, input.note, actor, now);
   requireReference(input.note, 'กรุณาระบุหมายเหตุยอดตั้งต้น');
   const original = state.finance.records.find(item => item.kind === 'opening' && item.account === account.id);
@@ -255,14 +260,18 @@ export function cancelFinance(state, id, actor, now) {
 
 export function recordTransfer(state, input, actor, now) {
   allow(canPostTransfer(state, actor));
+  return postTransfer(state, input, actor, now);
+}
+
+function postTransfer(state, input, actor, now, closing) {
   requireAccount(input.from);
   requireAccount(input.to);
   if (input.from === input.to) throw new Error('บัญชีต้นทางและปลายทางต้องต่างกัน');
-  checkEffectiveDate(state, input.date, input.backdate, actor, now);
+  if (!closing) checkEffectiveDate(state, input.date, input.backdate, actor, now);
   const reference = input.id || key('TRF');
   const amount = satang(input.amount);
   const fee = trimmed(input.fee) ? satang(input.fee, { zero: true }) : 0;
-  const rows = { kind: 'transfer', date: input.date, note: trimmed(input.note), ref: reference, backdate: trimmed(input.backdate) };
+  const rows = { kind: 'transfer', date: input.date, note: trimmed(input.note), ref: reference, backdate: trimmed(input.backdate), ...closing };
   if (state.finance.records.some(item => item.ref === reference)) throw new Error('โอนรายการนี้แล้ว');
   record(state, { ...rows, account: input.from, amount: -amount }, actor, now);
   record(state, { ...rows, account: input.to, amount }, actor, now);
@@ -272,12 +281,45 @@ export function recordTransfer(state, input, actor, now) {
 
 export function recordOwnerMoney(state, input, actor, now) {
   allow(canConfigureFinance(actor));
+  return postOwnerMoney(state, input, actor, now);
+}
+
+function postOwnerMoney(state, input, actor, now, closing) {
   const account = requireAccount(input.account);
   if (!['capital', 'drawings'].includes(input.kind)) throw new Error('เลือกประเภทเงินทุน');
-  checkEffectiveDate(state, input.date, input.backdate, actor, now);
+  if (!closing) checkEffectiveDate(state, input.date, input.backdate, actor, now);
   requireReference(input.note, 'กรุณาระบุรายละเอียดเงินทุน');
   return record(state, { kind: input.kind, account: account.id, amount: satang(input.amount) * (input.kind === 'capital' ? 1 : -1),
-    date: input.date, note: trimmed(input.note), backdate: trimmed(input.backdate) }, actor, now);
+    date: input.date, note: trimmed(input.note), backdate: trimmed(input.backdate), ...closing }, actor, now);
+}
+
+export function postCashOperation(state, day, operation, actor, now) {
+  requireOperator(actor);
+  if (!state.cashClosing?.days.includes(day)) throw new Error('ไม่พบรอบเปิด–ปิดยอด');
+  const { id, type, account, destination, amount, note } = operation;
+  const codes = ['cashCountOpening','cashDiscrepancy','deposit','cashTransit','cashCustody','drawings','depositConfirmed','correction'];
+  if (!codes.includes(type) || !Number.isSafeInteger(amount) || !amount) throw new Error('ข้อมูลเงินสดไม่ถูกต้อง');
+  const source = requireAccount(account);
+  if (type === 'depositConfirmed' ? source.method !== 'transfer' : source.method !== 'cash') throw new Error('บัญชีเงินไม่ถูกต้อง');
+  if (['depositConfirmed','correction'].includes(type) ? day.status !== 'closed' : !['opening','closing'].includes(day.status)) {
+    throw new Error('สถานะรอบไม่รองรับการเคลื่อนไหวนี้');
+  }
+  if (state.finance.records.some(row=>row.id === id || row.ref === id)) throw new Error('บันทึกรายการแล้ว');
+  const date = ['depositConfirmed','correction'].includes(type) ? dateAt(now) : day.date;
+  const active = state.cashClosing.days.find(item=>item.status==='open');
+  const businessDayId=['depositConfirmed','correction'].includes(type) ? active?.id : day.id;
+  const metadata = { businessDayId, closingRef:day.closing?.id || day.closingId };
+  if (type === 'deposit') {
+    if (amount < 0 || requireAccount(destination).method !== 'transfer') throw new Error('ยอดฝากหรือบัญชีไม่ถูกต้อง');
+    return postTransfer(state, { id, from:account, to:destination, amount:(amount/100).toFixed(2), date,note }, actor, now, metadata);
+  }
+  if (type === 'drawings') {
+    allow(canConfigureFinance(actor));
+    return postOwnerMoney(state, { kind:type, account, amount:(amount/100).toFixed(2), date,note }, actor, now, { id, ref:id, ...metadata });
+  }
+  if (type === 'correction') allow(canApproveFinance(actor));
+  const kind = type === 'correction' ? 'cashDiscrepancy' : type === 'depositConfirmed' ? 'cashTransit' : type;
+  return record(state, { id, kind, account, amount, date, ref:operation.ref || id, note, ...metadata }, actor, now);
 }
 
 export function receivingQueue(state, actor) {
@@ -369,6 +411,7 @@ export function visiblePayables(state, actor, date) {
 export function reverseTransaction(state, id, input, actor, now) {
   allow(canApproveFinance(actor));
   const original = recordById(state, id);
+  if (original.closingRef) throw new Error('ใช้รายการแก้ไขในหน้าเปิด–ปิดยอดสำหรับธุรกรรมนี้');
   if (['opening', 'openingAdjustment', 'reversal', 'refund'].includes(original.kind) ||
       (['expense', 'income'].includes(original.kind) && !original.paidAt)) throw new Error('รายการนี้กลับยอดโดยตรงไม่ได้');
   requireReference(input.note, 'กรุณาระบุเหตุผลกลับรายการ');
@@ -477,24 +520,25 @@ function receiptRows(state) {
     const isPass = receipt.category === 'Membership / Save Pass';
     const parts = resolvedPayment(state, receipt);
     return (parts.length ? parts : [{ amount: paid, account: null }]).map((part, i) => ({
-      id: 'PAY-' + receipt.id + '-' + (i + 1), ref: receipt.id, date: dateAt(receipt.at), at: receipt.at,
+      id: 'PAY-' + receipt.id + '-' + (i + 1), ref: receipt.id, date: receipt.businessDate || dateAt(receipt.at), at: receipt.at,
       account: part.account, amount: part.amount, unit: accounts[part.account]?.unit ?? receipt.account, kind: isPass ? 'pass' : 'sale',
       category: [...new Set((receipt.items ?? []).map(line => receiptIncomeType(receipt, line)))].join(' / '),
-      actor: receipt.role || names[receipt.by] || receipt.by, method: accounts[part.account]?.method
+      actor: receipt.role || names[receipt.by] || receipt.by, method: accounts[part.account]?.method, businessDayId:receipt.businessDayId
     }));
   });
 }
 
 function postedRecords(state) {
   return state.finance.records.filter(item => !['expense', 'refund', 'income'].includes(item.kind) || item.paidAt)
-    .map(item => ({ ...item, effectiveDate: item.date, date: item.paidDate || item.date, unit: item.unit || accounts[item.account]?.unit,
+    .map(item => ({ ...item, postedAt:item.paidAt || item.at, effectiveDate: item.date, date: item.businessDate || item.paidDate || item.date, unit: item.unit || accounts[item.account]?.unit,
       method: accounts[item.account]?.method }));
 }
 
 export function financeRows(state, actor) {
   requireOperator(actor);
   const rows = [...receiptRows(state), ...postedRecords(state)];
-  return rows.filter(row => canViewFinance(actor) || (row.actor === actor && !['opening', 'openingAdjustment', 'capital', 'drawings'].includes(row.kind)))
+  return rows.filter(row => canViewFinance(actor) || (row.actor === actor && !['opening', 'openingAdjustment', 'capital', 'drawings',
+    'cashCountOpening', 'cashDiscrepancy', 'cashCustody', 'cashTransit'].includes(row.kind)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
 }
 
@@ -532,7 +576,7 @@ export function financeBalances(state, date, actor) {
   return Object.values(accounts).map(account => {
     const entries = rows.filter(item => item.account === account.id);
     return { ...account, amount: entries.reduce((sum, item) => sum + item.amount, 0),
-      opening: entries.some(item => item.kind === 'opening') };
+      opening: entries.some(item => ['opening','cashCountOpening'].includes(item.kind)) };
   });
 }
 
@@ -544,7 +588,7 @@ export function expectedCash(state, date, actor) {
     const total = (kind, predicate = () => true) => entries.filter(row => row.kind === kind && predicate(row.amount))
       .reduce((sum, row) => sum + row.amount, 0);
     return { ...account, openingCash: account.amount - entries.reduce((sum, row) => sum + row.amount, 0)
-      + total('opening') + total('openingAdjustment'),
+      + total('opening') + total('openingAdjustment') + total('cashCountOpening'),
       sales: total('sale'), passSales: total('pass'), refunds: -total('refund'), expenses: -total('expense'),
       transferIn: total('transfer', amount => amount > 0), transferOut: -total('transfer', amount => amount < 0),
       ownerContributions: total('capital'), ownerWithdrawals: -total('drawings'), expectedClosing: account.amount };
@@ -639,7 +683,7 @@ export function financeSummary(state, range, actor) {
   };
   for (const row of rows) {
     const kind = row.originalKind || row.kind;
-    if (hasUnit(row.unit) && !['opening','openingAdjustment','transfer'].includes(kind)) {
+    if (hasUnit(row.unit) && !['opening','openingAdjustment','transfer','cashCountOpening','cashDiscrepancy','cashTransit','cashCustody'].includes(kind)) {
       if (row.amount > 0) { kpi.received += row.amount; day(row.date).received += row.amount; }
       else { kpi.paid -= row.amount; day(row.date).paid -= row.amount; }
       if (!row.account && row.amount > 0) kpi.unallocated += row.amount;
@@ -661,7 +705,7 @@ export function financeSummary(state, range, actor) {
   }
   for (const receipt of state.salesHistory) {
     if (!Number.isFinite(receipt.at)) continue;
-    const date = dateAt(receipt.at);
+    const date = receipt.businessDate || dateAt(receipt.at);
     if (!within(date, range) || !hasUnit(receipt.account) || receipt.category === 'Membership / Save Pass') continue;
     let classified = 0;
     for (const line of receipt.items ?? []) {
@@ -769,6 +813,17 @@ export function financeAlerts(state, actor, now) {
     }
   }
   if (canViewFinance(actor)) {
+    for (const day of state.cashClosing?.days ?? []) {
+      if (['open','closing','closed'].includes(day.status) && Object.values(day.opening.delta).some(Boolean)) {
+        result.push({ reference:day.date,label:'ยอดเปิดร้านมีผลต่าง' });
+      }
+      if (day.closing && Object.values(day.closing.attempt.cashDelta).some(Boolean)) {
+        result.push({ reference:day.date,label:'ยอดปิดกล่องเงินสดมีผลต่าง' });
+      }
+      if (day.closing && Object.values(day.closing.attempt.bankDelta).some(Boolean)) {
+        result.push({ reference:day.date,label:'ยอดเงินโอนประจำวันมีผลต่าง' });
+      }
+    }
     for (const row of receiptAllocationQueue(state,actor)) result.push({ reference:row.id,label:'รอจัดสรรบัญชีรับเงิน' });
     for (const row of financeBalances(state,today,actor)) if (row.amount < 0) result.push({ reference:row.name,label:'ยอดบัญชีติดลบ' });
     for (const row of state.finance.reconciliations) if (row.result === 'difference') result.push({ reference:row.id,label:'กระทบยอดมีผลต่าง' });

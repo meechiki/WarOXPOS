@@ -46,10 +46,18 @@ Open **สต็อกสินค้า** for the catalog, receiving, counting,
 
 ## Finance demo
 
-Open **การเงิน** to review receipts, account movements, purchase payments, and approvals. The four POS accounts are cash box A and bank A for board games and cards, and cash box B and bank B for snacks and drinks. The payment screen collects the method for each business unit. Earlier table receipts without a payment method appear in **บัญชีเงินและการโอน** for manual allocation. Opening balances are entered by the Owner.
+Open **การเงิน** for the four account balances, daily transactions, and the everyday receive, pay, and transfer-check actions. **งานการเงินเพิ่มเติม** contains charts, account management, payables, and approvals. Account labels identify board games and cards or snacks and drinks. The payment screen collects the method for each business unit. Earlier table receipts without a payment method appear in **บัญชีเงินและการโอน** for manual allocation. Opening balances are entered by the Owner.
 
 In **สต็อกสินค้า → รับสินค้าเข้า**, open **การชำระเงิน (ถ้ามี)** to connect a receiving document to Finance immediately. Receivings saved without payment details appear in the Finance payables queue. Record amounts actually paid separately from expense approval. Purchases affect inventory and cash when applicable. Product costs enter the margin calculation from the sale receipt's cost snapshot.
 
 Owner settings are in **รายการรออนุมัติ**. The expense threshold and Save Pass recognition policy start unset. Shared expenses stay at shop level until the approver supplies an allocation. Save Pass cash receipts stay deferred until an applicable Owner-confirmed policy recognizes usage or elapsed days.
 
-Reconcile manually with a statement closing balance, or import CSV/XLSX with `date`, `amount`, and optional `reference` headers. Use ISO dates and signed amounts with money out negative. Export CSV, Excel, and Thai reports through the browser's print dialog. Finance uses browser-local demo storage and client-side roles. The cash-closing data interface is available without a shift-closing workflow or production bank connection.
+Reconcile manually with a statement closing balance, or import CSV/XLSX with `date`, `amount`, and optional `reference` headers. Use ISO dates and signed amounts with money out negative. Export CSV, Excel, and Thai reports through the browser's print dialog. Finance uses browser-local demo storage and client-side roles. Cash closing uses the same transaction records and account IDs.
+
+## Cash opening and closing demo
+
+Open **เปิด-ปิดยอด** and enter the counted cash for both drawers. The POS accepts registered sales and check-ins after opening. The opening date stays attached to receipts for the business day when it runs past midnight. Finish the previous business day before opening a new one. The seeded demo has sample table sessions which can be settled after opening.
+
+Before closing, settle active tables, held bills, carts, and payments. Enter the cash and transfer counts before viewing the expected amounts. Recounts preserve the earlier attempts. Differences require a reason for each affected account. At closing, keep cash, record a withdrawal, confirm a deposit, or leave a deposit pending until it reaches the bank. Withdrawals as capital or approved expenses use Finance permissions and accounting. Corrections are reviewed separately from the closing snapshot.
+
+History supports CSV, Excel, and print-to-PDF, and closed rounds have a summary to copy to LINE. Statement checks, deposits, and LINE sharing are manual, and reminders appear while the POS is open. The prototype stores counts and optional evidence in the current browser profile, with no shared server or background notifications.

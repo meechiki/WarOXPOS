@@ -1858,6 +1858,7 @@ td {
   <link rel="stylesheet" href="./src/ui/membership.css">
   <link rel="stylesheet" href="./src/ui/inventory.css">
   <link rel="stylesheet" href="./src/ui/finance.css">
+  <link rel="stylesheet" href="./src/ui/cash-closing.css">
 </head>
 <body>
   <!-- ===================== 01 LOGIN ===================== -->
@@ -1921,12 +1922,13 @@ td {
         </div>
         <div class="topbar-meta">
           <span class="pill" id="top-date"></span>
-          <span class="pill open"><span class="dot-live"></span>เปิดร้าน</span>
+          <span class="pill" id="top-business-day"></span>
         </div>
       </header>
 
       <!-- 02 Dashboard View -->
       <div id="dashboard-view" class="view">
+        <section id="business-day-banner" class="closing-banner"></section>
         <div class="kpi-grid">
           <div class="kpi-card">
             <span>ยอดขายวันนี้</span>
@@ -2212,6 +2214,7 @@ td {
 
       <div id="inventory-view" class="view" hidden></div>
       <div id="finance-view" class="view" hidden></div>
+      <div id="closing-view" class="view" hidden></div>
 
       <div id="settings-view" class="view" hidden>
         <section class="card settings-panel">
@@ -2258,7 +2261,11 @@ import {
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import { createFinanceUI } from './src/ui/finance.mjs';
-import { initializeFinance } from './src/domain/finance.mjs';
+import { initializeFinance, financeRows } from './src/domain/finance.mjs';
+import { createCashClosingUI, businessStatusLabel } from './src/ui/cash-closing.mjs';
+import {
+  initializeCashClosing, activeBusinessDay, businessDayStatus, requireOpenBusinessDay, closingReminder
+} from './src/domain/cash-closing.mjs';
 import { lineTotal, roundBaht, salesForDay } from './src/domain/pos-sales.mjs';
 import {
   initializeInventory, consolidateInventory, inventorySummary, isSellable, mayConfigure, recordInventorySale, saleAvailability, saveProduct
@@ -2277,6 +2284,9 @@ import {
   const SESSION_KEY = 'warox-demo-session';
   const ATTEMPT_KEY = 'warox-demo-attempts';
   const STATE_KEY = 'warox-pos-state-v1';
+  const DRAFT_PREFIX = 'warox-pos-sale-draft-';
+  const draftKey = DRAFT_PREFIX + crypto.randomUUID();
+  const draftLifetime = 5 * 60 * 1000;
   const TAG_COUNT = 50;
 
   const TABLES = [
@@ -2303,7 +2313,7 @@ import {
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดรวม รับสินค้า และตรวจนับ' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'ดูเงินเข้า–ออก บัญชีเงิน เจ้าหนี้ และรายการรออนุมัติ' },
-    { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
+    { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'ตรวจนับเงินสดทั้งสองกล่องและตรวจยอดโอนประจำวัน' },
     { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
     { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่า', sub: '' }
   ];
@@ -2385,11 +2395,11 @@ import {
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return initializeFinance(consolidateInventory(initializeInventory(initializeMembership(parsed))));
+          return initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(parsed)))));
         }
       }
     } catch {}
-    return initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createSeedState()))));
+    return initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createSeedState())))));
   }
 
   function currentRole() {
@@ -2397,14 +2407,32 @@ import {
     return Object.hasOwn(ROLES, role) ? role : null;
   }
 
-  function transact(change) {
+  function transact(change, { cashClosing = false } = {}) {
     const actor = currentRole();
     const resetId = state.resetId;
     async function write() {
       if (!actor || actor !== currentRole()) throw new Error('กรุณาเข้าสู่ระบบเพื่อทำรายการ');
       const next = localStorage.getItem(STATE_KEY) === null ? structuredClone(state) : loadState();
       if (next.resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
+      const day = activeBusinessDay(next);
+      const frozen = !cashClosing && day?.status==='closing' ? JSON.stringify(financeRows(next,'owner')) : null;
+      const existingPayments = !cashClosing && day?.status==='open'
+        ? new Map(next.finance.records.map(row=>[row.id,row.paidAt])) : null;
       const result = change(next);
+      if (frozen && frozen!==JSON.stringify(financeRows(next,'owner'))) {
+        throw new Error('กำลังปิดยอด กรุณาจบการตรวจนับก่อนบันทึกเงินเข้า–ออก');
+      }
+      if (existingPayments) {
+        const calendar = shopDateTime(Date.now()).date;
+        for (const row of next.finance.records) {
+          const moneyDate = row.paidDate || row.date;
+          if (moneyDate===calendar && (!existingPayments.has(row.id) || (row.paidAt && row.paidAt!==existingPayments.get(row.id)))) {
+            row.businessDayId=day.id;
+            row.businessDate=day.date;
+            if (!day.participants.includes(actor)) day.participants.push(actor);
+          }
+        }
+      }
       localStorage.setItem(STATE_KEY, JSON.stringify(next));
       state = next;
       return result;
@@ -2437,12 +2465,14 @@ import {
   }
 
   function startSessions(next, tags, details, selection) {
+    const day = requireOpenBusinessDay(next,Date.now());
     const startedAt = Date.now();
     for (const tag of tags) {
       if (next.sessions[tag]) throw new Error(`ป้าย ${String(tag).padStart(2, '0')} ไม่ว่างแล้ว`);
       const session = { ...details, tag, startedAt, status: 'playing', sessionId: crypto.randomUUID() };
       const pass = selection.get(tag);
       if (pass) reservePass(next, session, pass, currentRole());
+      session.businessDayId=day.id;
       next.sessions[tag] = session;
     }
   }
@@ -2541,6 +2571,65 @@ import {
   const finance = createFinanceUI({
     getState: () => state, getRole: currentRole, transact, showToast, closeModal: closeTagModal, roles: ROLES
   });
+
+  const closing = createCashClosingUI({
+    getState:()=>state, getRole:currentRole, transact:async change=>{
+      const result=await transact(change,{cashClosing:true});
+      renderBusinessDay(Date.now());
+      return result;
+    },
+    roles:ROLES, showToast, getDrafts:closingDrafts, navigate:goTo
+  });
+
+  function goTo(id, section) {
+    if (id==='closing' && section) closing.select(section);
+    currentNav=id;
+    renderNav();
+    renderWorkspace();
+  }
+
+  function syncClosingDraft() {
+    const draft = { resetId:state.resetId || '', cart:cart.length>0, payment:currentNav==='payment' && !!currentRole() };
+    if (!draft.cart && !draft.payment) {
+      localStorage.removeItem(draftKey);
+      return;
+    }
+    const now=Date.now();
+    const previous=JSON.parse(localStorage.getItem(draftKey) || 'null');
+    if (!previous || previous.cart!==draft.cart || previous.payment!==draft.payment ||
+        previous.resetId!==draft.resetId || now-previous.at>=30_000) {
+      localStorage.setItem(draftKey,JSON.stringify({...draft,at:now}));
+    }
+  }
+
+  function closingDrafts() {
+    syncClosingDraft();
+    const drafts=[];
+    for (let index=0; index<localStorage.length; index++) {
+      const key=localStorage.key(index);
+      if (!key?.startsWith(DRAFT_PREFIX)) continue;
+      try {
+        const draft=JSON.parse(localStorage.getItem(key));
+        if (draft?.resetId===(state.resetId || '') && Date.now()-draft.at<draftLifetime) drafts.push(draft);
+      } catch {}
+    }
+    return drafts;
+  }
+
+  function maySell(settle=false) {
+    try {
+      requireOpenBusinessDay(loadState(),Date.now(),{settle});
+      return true;
+    } catch(error) {
+      closeTagModal();
+      showToast(error.message);
+      goTo('closing',settle?'close':'open');
+      return false;
+    }
+  }
+
+  window.addEventListener('pagehide',()=>localStorage.removeItem(draftKey));
+  window.addEventListener('pageshow',event=>{if (event.persisted) syncClosingDraft();});
 
   function showToast(msg) {
     const el = $('toast');
@@ -2671,9 +2760,32 @@ import {
   let dashboardSalesDate = '';
 
   function renderDashboardSales(now) {
+    const {day}=businessDayStatus(state,now);
     dashboardSalesDate = shopDateTime(now).date;
-    const total = salesForDay(state.salesHistory, dashboardSalesDate);
+    const legacyTotals = salesForDay(state.salesHistory.filter(receipt=>!receipt.businessDayId),day?.date ?? dashboardSalesDate);
+    const dayTotals = day ? state.salesHistory.filter(receipt=>receipt.businessDayId===day.id).reduce((total,receipt)=>total+receipt.total,0):0;
+    const total = roundBaht(legacyTotals+dayTotals);
     $('kpi-sales').textContent = `฿${total.toLocaleString('th-TH')}`;
+  }
+
+  function renderBusinessDay(now) {
+    const {day,status,overdue}=businessDayStatus(state,now);
+    const label=overdue ? 'มีรอบวันก่อนที่ยังไม่ปิด' : businessStatusLabel[status];
+    const pill=$('top-business-day');
+    pill.classList.toggle('open',status==='open'&&!overdue);
+    if (pill.textContent!==label) pill.textContent=label;
+    if (currentNav!=='dashboard') return;
+    const reminder=closingReminder(state,now);
+    const banner=$('business-day-banner');
+    const section=['open','closing'].includes(status) ? 'close' : 'open';
+    const since=day?.openedAt ? new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'}).format(day.openedAt) : '';
+    const content=`<div><strong>${label}</strong><span>${day ? html(day.date)+' · ' : ''}${since ? 'เปิด '+since+' น. โดย '+html(ROLES[day.openedBy]?.name || '')+' · ' : ''}เวลาทำการ 10:00–23:00 น.</span>
+      ${reminder ? `<span class="closing-warning-text">${html(reminder)}${Object.keys(state.sessions).length ? ' · ลูกค้าค้าง '+Object.keys(state.sessions).length+' คน' : ''}${state.heldBills.length ? ' · บิลพัก '+state.heldBills.length+' ใบ' : ''}</span>` : ''}</div>
+      <button type="button" class="btn-primary">${status==='closed' ? 'ดูประวัติปิดยอด' : section==='close' ? 'ไปหน้าปิดยอด' : 'ไปหน้าเปิดยอด'}</button>`;
+    if (banner.dataset.content===content) return;
+    banner.innerHTML=content;
+    banner.dataset.content=content;
+    banner.querySelector('button').onclick=()=>goTo('closing',status==='closed'?'history':section);
   }
 
   function renderDashboard() {
@@ -2685,6 +2797,7 @@ import {
     const playingCount = sessions.length - checkoutList.length;
 
     renderDashboardSales(now);
+    renderBusinessDay(now);
     $('kpi-playing').textContent = `${playingCount} คน`;
     $('kpi-playing-sub').textContent = checkoutList.length > 0
       ? `อีก ${checkoutList.length} คนรอชำระ`
@@ -2800,6 +2913,7 @@ import {
   }
 
   function addItemDirect(prod) {
+    if (!maySell()) return;
     const existing = cart.find(i => i.id === prod.id);
     if (!isSellable(state, prod)) {
       showToast(prod.name + ' ถูกปิดการขาย');
@@ -2919,7 +3033,7 @@ import {
   }
 
   function tryAddToCart(prod) {
-    if (!prod) return;
+    if (!prod || !maySell()) return;
     if (!isSellable(state, prod)) {
       showToast(prod.name + ' ถูกปิดการขาย');
       return;
@@ -2987,6 +3101,7 @@ import {
     $('modal-body').querySelectorAll('[data-recall]').forEach(btn => {
       const { id } = state.heldBills[Number(btn.dataset.recall)];
       btn.onclick = () => runChange(next => {
+        requireOpenBusinessDay(next,Date.now(),{settle:true});
         const [picked] = next.heldBills.splice(heldIndex(next, id), 1);
         if (cart.length) next.heldBills.unshift(buildHeldBill(cart, next));
         return picked;
@@ -3096,6 +3211,7 @@ import {
   }
 
   function beginSpecialPayment(intent) {
+    if (!maySell(Boolean(intent.references))) return;
     closeTagModal();
     specialPayment = { ...intent, from: currentNav, confirmed: [] };
     acknowledgedStock = '';
@@ -3194,10 +3310,12 @@ import {
     next.billSeq++;
     const { account, lines, total, category } = group;
     const role = currentRole();
+    const day = requireOpenBusinessDay(next,Date.now(),{settle:true});
+    if (!day.participants.includes(role)) day.participants.push(role);
     const receipt = {
       id: `POS-${String(next.billSeq).padStart(5, '0')}`, at: Date.now(), account, category,
       total, count: lines.reduce((count, line) => count + line.qty, 0), by: ROLES[role].name, role,
-      items: lines, ...confirmation
+      items: lines, businessDayId:day.id, businessDate:day.date, ...confirmation
     };
     recordInventorySale(next, lines, receipt, role, allowShort);
     next.salesHistory.unshift(receipt);
@@ -3213,6 +3331,7 @@ import {
 
   async function confirmPayment() {
     if (currentNav !== 'payment' || confirmingPayment || (!specialPayment && !cart.length)) return;
+    if (!maySell(true)) return;
     const pending = specialPayment;
     const { total } = paymentGroup();
     if ($('pay-confirm-btn').disabled || !paymentReady(total)) return;
@@ -3277,6 +3396,7 @@ import {
   }
 
   function openQuickPayModal(method) {
+    if (!maySell(true)) return;
     if (!cart.length) {
       showToast('กรุณาเพิ่มสินค้าก่อนชำระเงิน');
       return;
@@ -3490,6 +3610,7 @@ import {
   }
 
   function renderBill() {
+    syncClosingDraft();
     const acct = getCartAccount();
     const badge = $('bill-acct-badge');
     if (acct) {
@@ -3741,6 +3862,7 @@ import {
     });
     $('ci-cancel-btn').onclick = clearCheckin;
     $('ci-start-btn').onclick = event => {
+      if (!maySell()) return;
       const button = event.currentTarget;
       const details = { table: $('ci-table').value, promo: $('ci-promo').value, note: $('ci-note').value.trim() };
       const tags = [...ciSelected];
@@ -3973,7 +4095,7 @@ import {
           if (!confirm.isConnected || $('tag-modal').hidden) return;
           if (actor !== currentRole() || !mayConfigure(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
           if (loadState().resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
-          const next = initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createEmptyState()))));
+          const next = initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createEmptyState())))));
           next.resetId = crypto.randomUUID();
           localStorage.setItem(STATE_KEY, JSON.stringify(next));
           localStorage.removeItem(ATTEMPT_KEY);
@@ -4001,12 +4123,15 @@ import {
     const isMembers = currentNav === 'members';
     const isInventory = currentNav === 'stock';
     const isFinance = currentNav === 'finance';
+    const isClosing = currentNav === 'closing';
     const isSettings = currentNav === 'settings';
     if (!isPay) specialPayment = null;
+    syncClosingDraft();
+    renderBusinessDay(Date.now());
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isFinance || isSettings || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isFinance || isClosing || isSettings || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
@@ -4019,10 +4144,11 @@ import {
     $('members-view').hidden = !isMembers;
     $('inventory-view').hidden = !isInventory;
     $('finance-view').hidden = !isFinance;
+    $('closing-view').hidden = !isClosing;
     $('settings-view').hidden = !isSettings;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isFinance || isSettings;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isFinance || isClosing || isSettings;
 
     if (isDash) {
       renderDashboard();
@@ -4032,6 +4158,8 @@ import {
       inventory.render();
     } else if (isFinance) {
       finance.render();
+    } else if (isClosing) {
+      closing.render();
     } else if (isSettings) {
       const allowed = mayConfigure(currentRole());
       $('settings-reset-button').hidden = !allowed;
@@ -4103,6 +4231,7 @@ import {
       `;
       const passSelection = wirePassPickers(body, () => state);
       $('m-checkin').onclick = event => {
+        if (!maySell()) return;
         const button = event.currentTarget;
         const details = { table: $('m-table').value, promo: $('m-promo').value };
         const selection = new Map([[tagNum, passSelection(tagNum)]]);
@@ -4394,7 +4523,7 @@ import {
 
   function handleScannedCode(rawCode) {
     const raw = rawCode.trim();
-    if (!raw) return;
+    if (!raw || !maySell()) return;
     const rawLower = raw.toLowerCase();
     const enCode = thaiToEnBarcode(raw);
     const exact = findBarcodeProduct(raw);
@@ -4442,6 +4571,7 @@ import {
     specialPayment = null;
     ciPassDrafts.clear();
     localStorage.removeItem(SESSION_KEY);
+    syncClosingDraft();
     $('username').value = '';
     $('error').textContent = '';
     renderShell();
@@ -4453,6 +4583,7 @@ import {
     specialPayment = null;
     ciPassDrafts.clear();
     localStorage.removeItem(SESSION_KEY);
+    syncClosingDraft();
     $('username').value = '';
     $('error').textContent = '';
     renderShell();
@@ -4550,9 +4681,11 @@ import {
 
   // Live 1-second timer tick for active sessions on Dashboard
   setInterval(() => {
+    syncClosingDraft();
     if ($('app-shell').hidden) return;
     const now = Date.now();
     $('top-date').textContent = formatThaiDate(new Date(now));
+    renderBusinessDay(now);
     if (currentNav === 'dashboard') {
       if (shopDateTime(now).date !== dashboardSalesDate) renderDashboardSales(now);
       document.querySelectorAll('[data-live-sec]').forEach(el => {
@@ -4567,6 +4700,10 @@ import {
   }, 1000);
 
   window.addEventListener('storage', event => {
+    if (event.key?.startsWith(DRAFT_PREFIX) && currentNav==='closing' && !$('app-shell').hidden) {
+      closing.refreshBlockers();
+      return;
+    }
     if (event.key !== STATE_KEY) return;
     const next = loadState();
     if (next.resetId !== state.resetId) {
@@ -4577,6 +4714,7 @@ import {
     const editingCheckin = currentNav === 'checkin' && hubTab === 'tags' && ciSelected.length;
     if ($('app-shell').hidden) return;
     if (currentNav === 'stock') inventory.refresh();
+    else if (currentNav === 'closing') closing.refresh();
     else if (currentNav === 'payment') {
       renderPaymentStockWarning();
       updatePayConfirmState(paymentGroup().total);

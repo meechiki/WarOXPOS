@@ -9,9 +9,10 @@ import {
 } from '../domain/finance.mjs';
 import { html } from './membership.mjs';
 import { readImport, getExcelLibrary } from './tabular-files.mjs';
+import { activeBusinessDay } from '../domain/cash-closing.mjs';
 
 const tabNames = {
-  overview:'ภาพรวมการเงิน', ledger:'รายการเงินเข้า–ออก', accounts:'บัญชีเงินและการโอน',
+  overview:'กราฟและสรุป', ledger:'รายการเงินเข้า–ออก', accounts:'จัดการบัญชีและโอนภายใน',
   payables:'เจ้าหนี้และรายการค้างชำระ', reconcile:'กระทบยอดบัญชี', approvals:'รายการรออนุมัติ'
 };
 const statusNames = { draft:'ฉบับร่าง', pending:'รออนุมัติ', approved:'อนุมัติแล้ว', rejected:'ปฏิเสธ',
@@ -176,13 +177,15 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
   const $ = id => document.getElementById(id);
   const root = $('finance-view');
   const body = $('modal-body');
-  let tab = 'overview';
+  let tab = 'ledger';
+  let ledgerDate='';
   let preset;
   const range = { unit:'' };
   const filters = { query:'', account:'', kind:'', actor:'', status:'', sort:'new' };
   const name = actor => roles[actor]?.name || actor || '—';
   let statementRows = [];
   const isSenior=()=>canViewFinance(getRole());
+  const ledgerDefaultDate=()=>activeBusinessDay(getState())?.date || today();
 
   function dialog(title, markup) {
     $('modal-title').textContent=title;
@@ -223,18 +226,28 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
   }
 
   function render() {
-    preset ??= isSenior() ? 'recent' : 'today';
+    preset ??= tab==='overview' ? 'recent' : 'today';
     if (preset!=='custom') Object.assign(range,rangeFor(preset));
     if (range.from > range.to) range.to=range.from;
+    if (tab==='ledger') {
+      range.from=range.to=ledgerDate || ledgerDefaultDate();
+      range.unit='';
+    }
     const scopedTabs = canApproveFinance(getRole()) ? tabNames : isSenior() ? {
       overview:tabNames.overview,ledger:tabNames.ledger,accounts:tabNames.accounts,payables:tabNames.payables,approvals:tabNames.approvals
     } : {
       ledger:tabNames.ledger,payables:tabNames.payables,approvals:tabNames.approvals
     };
     if (!Object.hasOwn(scopedTabs,tab)) tab='ledger';
-    root.innerHTML=`<div class="inventory-tabs finance-tabs" role="group" aria-label="เมนูการเงิน">
-      ${Object.entries(scopedTabs).map(([id,label])=>`<button type="button" data-finance-action="tab:${id}" aria-pressed="${id===tab}">${label}</button>`).join('')}
-      </div><div class="finance-panel card" id="finance-panel"></div>`;
+    root.innerHTML=`<details class="finance-more"${tab==='ledger'?'':' open'}>
+      <summary>งานการเงินเพิ่มเติม</summary><div class="finance-actions" role="group" aria-label="งานการเงินเพิ่มเติม">
+      ${Object.entries(scopedTabs).filter(([id])=>id!=='ledger').map(([id,label])=>`<button type="button" class="${id===tab?'btn-primary':'btn-ghost'}" data-finance-action="tab:${id}" aria-pressed="${id===tab}">${label}</button>`).join('')}
+      ${button('refund','ขอคืนเงิน')}${!isSenior()&&canPostTransfer(getState(),getRole())?button('transfer','โอนภายใน'):''}
+      ${isSenior()?button('categories','หมวดธุรกรรม')+button('export','ส่งออกข้อมูล'):''}
+      </div></details>
+      ${tab!=='ledger'?`<div>${button('tab:ledger','กลับรายการเงินเข้า–ออก')}</div>`:''}
+      ${tab==='ledger'&&isSenior()?'<div id="finance-main-balances" class="finance-main-balances"></div>':''}
+      <div class="finance-panel card" id="finance-panel"></div>`;
     const sections={overview,ledger,accountView,payables,reconcile,approvals};
     sections[tab==='accounts'?'accountView':tab]();
   }
@@ -341,30 +354,55 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
     const rows=financeRows(getState(),getRole()).filter(rowMatches);
     return filters.sort==='old'?rows.reverse():rows;
   }
+  function fillBalances() {
+    const host=$('finance-main-balances');
+    if (!host) return;
+    host.innerHTML=financeBalances(getState(),range.to,getRole()).map(row=>
+      `<section class="finance-kpi finance-main-account" data-account="${row.id}"><span>${html(accounts[row.id].name)}</span>
+        <strong>${money(row.amount)}</strong><small>ยอดตามระบบ</small></section>`).join('');
+  }
   function fillLedger() {
-    $('finance-ledger-rows').innerHTML=table(['วันที่ / เวลา','รายการ','ฝั่ง / บัญชี','ช่องทาง','จำนวน','อ้างอิง','ผู้ทำรายการ','สถานะ'],
-      filteredRows().map(row=>[
-        `${dateLabel(row.date)}<br><small>${new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',timeStyle:'short'}).format(row.at)}</small>`,
-        `<strong>${financeKinds[row.kind]}</strong><br><small>${html(row.category||row.note||'')}</small>`,
-        isSenior() ? `${units[row.unit]||'—'}<br><small>${accounts[row.account]?.name||'รอจัดสรร'}</small>` : units[row.unit]||'—',
-        methodNames[row.method]||'—',`<span class="${row.amount<0?'finance-out':'finance-in'}">${money(row.amount)}</span>`,
-        `<button type="button" class="row-btn" data-finance-action="reference:${html(row.id)}">${html(row.ref||row.id)}</button>`,
-        html(name(row.actor)),row.account?'บันทึกแล้ว':'รอจัดสรร'
-      ]));
+    $('finance-ledger-rows').innerHTML=table(['เวลา','รายการ','บัญชี','ช่องทาง','จำนวน','ผู้ทำรายการ','สถานะ'],
+      filteredRows().map(row=>{
+        const reference=html(row.ref||row.id);
+        const detail=html(row.note||row.category||financeKinds[row.kind]);
+        return [
+          new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',timeStyle:'short'}).format(row.postedAt||row.at),
+          `<button type="button" class="finance-row-link" data-finance-action="reference:${html(row.id)}">${detail}</button>
+            <br><small>${reference}</small>`,
+          isSenior() ? html(accounts[row.account]?.name||'รอจัดสรร') : html(units[row.unit]||'—'),
+          methodNames[row.method]||'—',`<strong class="${row.amount<0?'finance-out':'finance-in'}">${row.amount>0?'+ ':''}${money(row.amount)}</strong>`,
+          html(name(row.actor)),row.account?'บันทึกแล้ว':'รอจัดสรร'
+        ];
+      }));
   }
   function ledger() {
     const senior=isSenior();
     setPanel(`<div class="finance-heading"><h3>รายการเงินเข้า–ออก</h3><div class="finance-actions">
-      ${button('income','บันทึกเงินรับ','btn-primary')}${button('expense','บันทึกเงินจ่าย')}${button('refund','ขอคืนเงิน')}${!senior&&canPostTransfer(getState(),getRole())?button('transfer','บันทึกโอนภายใน'):''}${senior?button('categories','หมวดธุรกรรม')+button('export','ส่งออกข้อมูล'):''}
-      </div></div>${rangeControls()}<div class="finance-filters" id="finance-ledger-filters">
-      ${input('query','ค้นหา',filters.query,'type="search" placeholder="เลขอ้างอิง หรือรายละเอียด"')}
-      ${select('kind','ประเภทธุรกรรม',options({'':'ทุกประเภท',...financeKinds},filters.kind))}
-      ${senior?select('account','บัญชี',options({'':'ทุกบัญชี',...Object.fromEntries(Object.values(accounts).map(a=>[a.id,a.name]))},filters.account)) : ''}
-      ${senior?select('actor','ผู้ทำรายการ',options({'':'ทุกคน',...Object.fromEntries(Object.keys(roles).map(role=>[role,name(role)]))},filters.actor)) : ''}
-      ${select('status','สถานะ',options({'':'ทั้งหมด',allocated:'บันทึกแล้ว',unallocated:'รอจัดสรร'},filters.status))}
-      ${select('sort','ลำดับ',options({new:'ใหม่ก่อน',old:'เก่าก่อน'},filters.sort))}
-      </div><div id="finance-ledger-rows" class="finance-table-host"></div>`);
-    $('finance-ledger-filters').oninput=event=>{filters[event.target.name]=event.target.value;fillLedger();};
+      ${button('income','+ รับเงินอื่น ๆ','btn-green')}${button('expense','+ จ่าย / นำเงินออก')}
+      ${canApproveFinance(getRole())?button('tab:reconcile','ตรวจยอดโอน','btn-primary'):''}
+      </div></div><div id="finance-ledger-filters">
+      <div class="finance-filters">
+        ${dateInput('ledgerDate','วันที่',range.from)}
+        ${select('account','บัญชี',options({'':'ทุกบัญชี',...Object.fromEntries(Object.values(accounts).map(a=>[a.id,a.name]))},filters.account))}
+        ${select('kind','ประเภทธุรกรรม',options({'':'ทุกประเภท',...financeKinds},filters.kind))}
+      </div>
+      <details class="finance-ledger-search"><summary>ค้นหารายการ</summary><div class="finance-filters">
+        ${input('query','ค้นหา',filters.query,'type="search" placeholder="เลขอ้างอิง หรือรายละเอียด"')}
+        ${senior?select('actor','ผู้ทำรายการ',options({'':'ทุกคน',...Object.fromEntries(Object.keys(roles).map(role=>[role,name(role)]))},filters.actor)) : ''}
+        ${select('status','สถานะ',options({'':'ทั้งหมด',allocated:'บันทึกแล้ว',unallocated:'รอจัดสรร'},filters.status))}
+        ${select('sort','ลำดับ',options({new:'ใหม่ก่อน',old:'เก่าก่อน'},filters.sort))}
+      </div></details></div><div id="finance-ledger-rows" class="finance-table-host"></div>`);
+    $('finance-ledger-filters').oninput=event=>{
+      const {name,value}=event.target;
+      if (name==='ledgerDate') {
+        if (!value) return;
+        ledgerDate=range.from=range.to=value;
+        fillBalances();
+      } else filters[name]=value;
+      fillLedger();
+    };
+    fillBalances();
     fillLedger();
   }
 
@@ -555,7 +593,7 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
           ${row.replacementOf?`<p>ทดแทนรายการ ${html(row.replacementOf)}</p>`:''}
           ${canApproveFinance(getRole()) && row.reverses && ['income','expense'].includes(row.originalKind) &&
             !getState().finance.records.some(item=>item.replacementOf===row.reverses)?button('replace:'+row.reverses,'ลงรายการทดแทน'):''}
-          ${canApproveFinance(getRole())&&!['opening','openingAdjustment','reversal','refund'].includes(row.kind)?button('reverse:'+row.id,'กลับรายการ'):''}`;
+          ${canApproveFinance(getRole())&&!row.closingRef&&!['opening','openingAdjustment','reversal','refund'].includes(row.kind)?button('reverse:'+row.id,'กลับรายการ'):''}`;
       }
       dialog('เอกสารอ้างอิง',content+`<div class="modal-actions">${close}</div>`);
     } catch(error) { showToast(error.message); }
@@ -698,7 +736,18 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
   }
 
   const handlers = {
-    tab: id=>{tab=id;render();root.querySelector(`[data-finance-action="tab:${id}"]`)?.focus();},
+    tab: id=>{
+      tab=id;
+      if (id==='overview') {
+        preset='recent';
+        range.unit='';
+      } else if (id==='reconcile') {
+        preset='custom';
+        range.from=range.to=ledgerDate || ledgerDefaultDate();
+      }
+      render();
+      root.querySelector(`[data-finance-action="tab:${id}"]`)?.focus();
+    },
     income: ()=>formDialog('บันทึกรายรับอื่น',
       `${moneyInput('amount','ยอดรับ')}${categoryPicker('income')}${select('account','บัญชีรับเงิน',accountOptions())}
         ${adjustmentDate()}${input('reference','เอกสารอ้างอิง')}${input('note','รายละเอียดเงินรับ','','required')}`,

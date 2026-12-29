@@ -151,3 +151,15 @@
   body.finance-printing #finance-print-report thead { display:table-header-group; }
   body.finance-printing #finance-print-report tr { break-inside:avoid; }
 }
+.finance-more { flex:0 0 auto; order:2; font-size:13px; }
+.finance-more summary, .finance-ledger-search summary { cursor:pointer; color:var(--muted); width:fit-content; padding:4px 0; font-weight:650; }
+.finance-more .finance-actions { padding:5px 0; }
+.finance-main-balances { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.finance-main-account { background:white; border-inline-start:3px solid #2563eb; min-width:0; }
+.finance-main-account[data-account^="bank"] { border-inline-start-color:#7c3aed; }
+.finance-main-account[data-account="cash-b"] { border-inline-start-color:#15803d; }
+.finance-ledger-search { margin:0 0 6px; font-size:12px; }
+.finance-ledger-search .finance-filters { margin-top:6px; }
+.finance-row-link { padding:0; border:0; color:var(--text); background:none; font:inherit; font-weight:650; text-align:start; cursor:pointer; }
+.finance-row-link:hover { text-decoration:underline; }
+@media(max-width:850px) { .finance-main-balances { grid-template-columns:repeat(2,minmax(0,1fr)); } }
