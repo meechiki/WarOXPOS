@@ -2361,10 +2361,9 @@ td {
       });
     } else if (payMethod === 'transfer') {
       panel.innerHTML = `
-        <div class="qr-box">
-          ${makeFakeQrSvg()}
-          <strong>${acctNo}</strong>
-          <small>QR จำลอง · ยอดชำระ ฿${total.toLocaleString('th-TH')}</small>
+        <div class="change-box" style="background:var(--blue-soft);border-color:#bfdbfe;color:var(--blue-dark)">
+          <span>${acctNo}</span>
+          <strong>฿${total.toLocaleString('th-TH')}</strong>
         </div>
         <label class="check-row">
           <input type="checkbox" id="pay-qr-check"${payTransferConfirmed ? ' checked' : ''}>
