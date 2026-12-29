@@ -2227,16 +2227,25 @@ td {
       $('m-close').onclick = closeTagModal;
     } else {
       const { fee, mins } = calcFee(s, now);
-      const promoLabel = (PROMOS[s.promo] || PROMOS.general).label;
+      const editTableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === s.table ? ' selected' : ''}>${t.label}</option>`).join('');
+      const editPromoOpts = Object.entries(PROMOS)
+        .map(([k, v]) => `<option value="${k}"${k === s.promo ? ' selected' : ''}>${v.label}</option>`)
+        .join('');
       body.innerHTML = `
         <div class="modal-info">
-          <div><span>โต๊ะ</span><strong>${s.table}</strong></div>
+          <div><span>โต๊ะปัจจุบัน</span><strong>${s.table}</strong></div>
           <div><span>เวลาเข้า</span><strong>${formatTime(s.startedAt)} น.</strong></div>
           <div><span>เวลาที่เล่น</span><strong>${formatDuration(mins)} ชม.</strong></div>
           <div><span>ค่าเล่นประมาณ</span><strong>฿${fee}</strong></div>
-          <div style="grid-column:1 / -1"><span>โปรโมชั่น</span><strong style="font-size:13px;font-weight:600">${promoLabel}</strong></div>
         </div>
+        <label class="field-label" style="margin-bottom:10px">ย้ายโต๊ะ / เปลี่ยนโต๊ะ
+          <select id="m-edit-table">${editTableOpts}</select>
+        </label>
+        <label class="field-label" style="margin-bottom:6px">โปรโมชั่น
+          <select id="m-edit-promo">${editPromoOpts}</select>
+        </label>
         <div class="modal-actions">
+          <button type="button" class="btn-primary" id="m-save-edit">บันทึกการแก้ไข</button>
           ${status !== 'checkout'
             ? `<button type="button" class="btn-danger" id="m-mark-checkout">เปลี่ยนเป็นรอชำระ</button>`
             : `<button type="button" class="btn-green" id="m-pay">ยืนยันชำระ ฿${fee} · คืนป้าย</button>`
@@ -2246,10 +2255,32 @@ td {
               ? `<button type="button" class="btn-ghost" id="m-back-play">กลับไปกำลังเล่น</button>`
               : `<button type="button" class="btn-green" id="m-pay">ชำระ ฿${fee}</button>`
             }
-            <button type="button" class="btn-ghost" id="m-close">ปิด</button>
+            <button type="button" class="btn-ghost" id="m-cancel-tag" style="color:#dc2626">ยกเลิกป้าย</button>
           </div>
+          <button type="button" class="btn-ghost" id="m-close">ปิด</button>
         </div>
       `;
+      $('m-save-edit').onclick = () => {
+        const nextTable = $('m-edit-table').value;
+        const nextPromo = $('m-edit-promo').value;
+        const oldTable = state.sessions[tagNum].table;
+        state.sessions[tagNum].table = nextTable;
+        state.sessions[tagNum].promo = nextPromo;
+        saveState(state);
+        closeTagModal();
+        renderDashboard();
+        showToast(oldTable !== nextTable
+          ? `ย้ายป้าย ${padNum} จาก ${oldTable} ไป ${nextTable} แล้ว (เวลาเริ่มเดิม)`
+          : `บันทึกการแก้ไขป้าย ${padNum} แล้ว`);
+      };
+      $('m-cancel-tag').onclick = () => {
+        if (!confirm(`ยกเลิกการเปิดป้าย ${padNum} (${s.table}) ใช่ไหม?\nระบบจะคืนป้ายเป็นว่างโดยไม่บวกยอดขาย`)) return;
+        delete state.sessions[tagNum];
+        saveState(state);
+        closeTagModal();
+        renderDashboard();
+        showToast(`ยกเลิกป้าย ${padNum} และคืนสถานะว่างแล้ว`);
+      };
       if ($('m-mark-checkout')) {
         $('m-mark-checkout').onclick = () => {
           state.sessions[tagNum].status = 'checkout';
