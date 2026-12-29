@@ -1639,50 +1639,79 @@ td {
 }
 
 .tb-visual {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 25px minmax(0, 190px) 25px;
+  grid-template-areas: ". top ." "left table right" ". bottom .";
+  justify-content: center;
   align-items: center;
-  gap: 5px;
-  padding: 8px 0;
+  column-gap: 4px;
+  row-gap: 3px;
+  margin: 1px 0;
 }
 
 .tb-seats {
   display: flex;
-  gap: 6px;
+  gap: clamp(3px, 0.55vw, 8px);
+  justify-content: center;
 }
+.tb-seats.top { grid-area: top; }
+.tb-seats.bottom { grid-area: bottom; }
+.tb-seats.left { grid-area: left; }
+.tb-seats.right { grid-area: right; }
 
 .tb-seat {
-  width: 14px;
-  height: 7px;
-  border-radius: 4px;
-  background: #cbd5e1;
+  box-sizing: border-box;
+  width: 24px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #aab9ca;
+  border-top: 4px solid #aab9ca;
+  border-radius: 7px 7px 4px 4px;
+  background: #edf2f7;
+  color: #27364d;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-.tb-seat.busy { background: #facc15; }
-.tb-seat.warn { background: #fb923c; }
-.tb-seat.pay { background: #f87171; }
+.tb-seats.bottom .tb-seat {
+  border-width: 1px 1px 4px;
+  border-radius: 4px 4px 7px 7px;
+}
+.tb-seats.left .tb-seat {
+  border-width: 1px 1px 1px 4px;
+  border-radius: 7px 4px 4px 7px;
+}
+.tb-seats.right .tb-seat {
+  border-width: 1px 4px 1px 1px;
+  border-radius: 4px 7px 7px 4px;
+}
+.tb-seat.playing, .tb-legend .playing { background: #fef08a; border-color: #ca8a04; color: #713f12; }
+.tb-seat.warning, .tb-legend .warning { background: #fed7aa; border-color: #ea580c; color: #7c2d12; }
+.tb-seat.checkout, .tb-legend .checkout { background: #fecaca; border-color: #dc2626; color: #7f1d1d; }
 
 .tb-surface {
-  width: 78%;
-  height: 36px;
-  border-radius: 8px;
-  background: #64748b;
+  grid-area: table;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid #465c72;
+  background: #263e58;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 20px;
   font-weight: 800;
   display: grid;
   place-items: center;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.025em;
 }
 
-.tb-card.pv .tb-surface { background: #7c3aed; }
+.tb-card.pv .tb-surface { background: #5b21b6; border-color: #7c3aed; }
+.tb-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 
-.tb-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-height: 22px;
-}
+.tb-legend { gap: 8px 14px; flex-shrink: 0; }
+.tb-legend i { width: 13px; height: 12px; border: 1px solid #aab9ca; border-top-width: 3px; border-radius: 4px 4px 2px 2px; }
+.tb-legend .free { background: #edf2f7; }
 
 .tb-action-btn {
   width: 100%;
@@ -2101,11 +2130,14 @@ td {
             <small>พร้อมรับลูกค้า</small>
           </div>
         </div>
+        <div class="legend tb-legend" aria-label="สถานะเก้าอี้">
+          <span><i class="free"></i>ว่าง</span>
+          <span><i class="playing"></i>กำลังเล่น</span>
+          <span><i class="warning"></i>ใกล้หมดเวลา</span>
+          <span><i class="checkout"></i>รอชำระ</span>
+        </div>
         <div class="tb-floor-wrap">
           <div class="tb-floor" id="tb-floor"></div>
-        </div>
-        <div class="checkout-banner" style="margin-top:0">
-          <span>เสริมที่นั่งได้ไม่ล็อกจำนวนคนตายตัว · กดโต๊ะที่มีลูกค้าเพื่อดูรายชื่อ ย้ายโต๊ะ หรือคิดเงินแยก/รวมได้</span>
         </div>
       </div>
 
@@ -3610,40 +3642,39 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
       const badgeText = members.length === 0 ? 'ว่าง' : `${members.length} คน`;
       const overCap = members.length > cap.max;
 
-      const topSeats = Math.ceil(cap.seatCount / 2);
-      const botSeats = Math.floor(cap.seatCount / 2);
-      const seatClass = idx => {
-        const m = members[idx];
-        if (!m) return '';
-        const st = effectiveStatus(m, now);
-        return st === 'checkout' ? ' pay' : st === 'warning' ? ' warn' : ' busy';
+      const seats = Math.min(cap.max, Math.max(cap.seatCount, members.length));
+      const top = Math.ceil((seats - 2) / 2);
+      const bottom = Math.floor((seats - 2) / 2);
+      const seat = index => {
+        const member = members[index];
+        const status = effectiveStatus(member, now);
+        const tag = member ? String(member.tag).padStart(2, '0') : '';
+        const label = member ? `ป้าย ${tag} · ${STATUS_LABEL[status]}` : 'ที่นั่งว่าง';
+        return `<span class="tb-seat ${status}" role="img" aria-label="${label}" title="${label}">${tag}</span>`;
       };
-
-      let topHtml = '';
-      for (let i = 0; i < topSeats; i++) topHtml += `<span class="tb-seat${seatClass(i)}"></span>`;
-      let botHtml = '';
-      for (let i = 0; i < botSeats; i++) botHtml += `<span class="tb-seat${seatClass(topSeats + i)}"></span>`;
-
-      const tagPills = members.length
-        ? members.map(m => `<span class="tag-pill ${effectiveStatus(m, now)}">${String(m.tag).padStart(2, '0')}</span>`).join('')
-        : `<small style="color:#94a3b8;font-size:11.5px">ไม่มีลูกค้า</small>`;
+      const seatRow = (side, start, count) =>
+        `<div class="tb-seats ${side}">${Array.from({ length: count }, (_, index) => seat(start + index)).join('')}</div>`;
+      const extraTags = members.slice(seats).map(member =>
+        `<span class="tag-pill ${effectiveStatus(member, now)}">${String(member.tag).padStart(2, '0')}</span>`).join('');
 
       const card = document.createElement('div');
       card.className = `tb-card${isPv ? ' pv' : ''}`;
       card.innerHTML = `
         <div class="tb-card-head">
           <div>
-            <strong>${t.id}</strong>
+            <strong>${isPv ? 'ห้อง Private' : 'โต๊ะปกติ'}</strong>
             <small>${cap.label}${overCap ? ' · เกินความจุปกติ' : ''}</small>
           </div>
           <span class="status-badge ${badgeClass}">${badgeText}</span>
         </div>
         <div class="tb-visual">
-          <div class="tb-seats">${topHtml}</div>
+          ${seatRow('top', 0, top)}
+          ${seatRow('left', top, 1)}
           <div class="tb-surface">${t.id}</div>
-          <div class="tb-seats">${botHtml}</div>
+          ${seatRow('right', top + 1, 1)}
+          ${seatRow('bottom', top + 2, bottom)}
         </div>
-        <div class="tb-card-tags">${tagPills}</div>
+        ${extraTags ? `<div class="tb-card-tags"><small>ที่นั่งเสริม</small>${extraTags}</div>` : ''}
         <button type="button" class="tb-action-btn ${members.length === 0 ? (isPv ? 'pv-free' : 'free') : 'busy'}">
           ${members.length === 0 ? 'ลงทะเบียนลูกค้า' : 'ดูลูกค้า / ย้ายโต๊ะ / คิดเงิน'}
         </button>
