@@ -61,6 +61,8 @@ function movement(state, product, location, change, type, context) {
   const entry = {
     id: context.movementId ?? id('MOV'), productId: product.id, productName: product.name, location, type,
     before, change, after, unitCost: Object.hasOwn(context, 'unitCost') ? context.unitCost : product.averageCost,
+    unit: state.categories.find(category => category.id === product.category)?.account,
+    costKnown: product.costKnown ?? product.averageCost > 0,
     referenceId: context.reference, relatedId: context.relatedId || null, reason: context.reason || '',
     actor: context.actor, at: context.now, lots: context.lots ?? []
   };
@@ -134,7 +136,7 @@ export function initializeInventory(state) {
   for (const product of state.products) {
     const opening = Number.isSafeInteger(product.stock) ? product.stock : 0;
     Object.assign(product, {
-      sku: product.id, stock: 0, reserveStock: 0, averageCost: 0, baseUnit: 'ชิ้น',
+      sku: product.id, stock: 0, reserveStock: 0, averageCost: 0, costKnown: false, baseUnit: 'ชิ้น',
       conversions: [], expiryAlertDays: 7, isActive: true, image: '', createdAt: null, updatedAt: null,
       stockVersions: { front: 0, reserve: 0 }
     });
@@ -243,7 +245,7 @@ export function saveProduct(state, input, actor, now) {
   }
   const values = productValues(state, input, original?.id);
   const product = original ?? {
-    id: productId, stock: 0, reserveStock: 0, averageCost: 0, createdAt: now, stockVersions: { front: 0, reserve: 0 }
+    id: productId, stock: 0, reserveStock: 0, averageCost: 0, costKnown: false, createdAt: now, stockVersions: { front: 0, reserve: 0 }
   };
   const before = auditProductValue(original);
   const previousImage = original?.image || '';
@@ -317,16 +319,18 @@ export function receiveStock(state, input, actor, now) {
     const product = getInventoryProduct(state, item.productId);
     if (!starting.has(product.id)) {
       starting.set(product.id, { total: product.stock + product.reserveStock, cost: product.averageCost,
-        negative: product.stock < 0 || product.reserveStock < 0, received: 0, value: 0 });
+        negative: product.stock < 0 || product.reserveStock < 0, received: 0, value: 0,
+        known: product.stock + product.reserveStock === 0 || (product.costKnown ?? product.averageCost > 0) });
     }
     const basis = starting.get(product.id);
     if (item.totalCost !== null) {
       basis.received += item.baseQuantity;
       basis.value += item.totalCost;
-    }
+    } else basis.known = false;
   }
   for (const [productId, basis] of starting) {
     const product = getInventoryProduct(state, productId);
+    product.costKnown = !basis.negative && basis.known;
     if (basis.negative) {
       for (const location of Object.keys(locations)) {
         if (product[field[location]] < 0) discrepancy(state, product, location, context, 'รับเข้าขณะยอดเดิมติดลบ คงราคาทุนเดิมรอตรวจนับ');
@@ -446,6 +450,7 @@ export function recordInventorySale(state, lines, receipt, actor, allowShort) {
       actor, now: receipt.at, reference: receipt.id, lots, reason: available.short ? 'ยืนยันขายเมื่อสต็อกไม่พอ' : ''
     });
     line.unitCost = entry.unitCost;
+    line.costKnown = entry.costKnown;
     line.stockMovementId = entry.id;
   }
 }
@@ -683,7 +688,7 @@ export function previewProductImport(state, rows, mapping) {
       });
       const product = { id: productId, ...values, stock: number(read('stock') || '0', 'จำนวนหน้าร้าน'),
         reserveStock: number(read('reserveStock') || '0', 'จำนวนคลังสำรอง'),
-        averageCost: scale(number(read('averageCost') || '0', 'ราคาทุน', 0, false)) };
+        averageCost: scale(number(read('averageCost') || '0', 'ราคาทุน', 0, false)), costKnown: Boolean(read('averageCost')) };
       scoped.products.push(product);
       return { ...result, product };
     } catch (error) {
@@ -702,6 +707,7 @@ export function importProducts(state, reference, rows, mapping, actor, now, expe
   for (const { product: input } of accepted) {
     const product = saveProduct(state, input, actor, now);
     product.averageCost = input.averageCost;
+    product.costKnown = input.costKnown;
     const consolidated = state.inventorySettings.consolidated;
     for (const location of consolidated ? ['front'] : Object.keys(locations)) {
       const quantity = consolidated ? input.stock + input.reserveStock : input[field[location]];

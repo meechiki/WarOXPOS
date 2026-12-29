@@ -17,7 +17,7 @@ export const statusLabels = {
   low: 'สิทธิ์ใกล้หมด',
   expiring: 'ใกล้หมดอายุ',
   used: 'ใช้สิทธิ์ครบแล้ว',
-  expired: 'หมดอายุ'
+  expired: 'หมดอายุ', refunded: 'คืนเงินแล้ว'
 };
 
 const operators = ['mee', 'owner', 'manager', 'staff'];
@@ -63,6 +63,7 @@ export function expiryAfter(date, months) {
 }
 
 export function passStatus(pass, date) {
+  if (pass.refundedAt) return { active: false, low: false, expiring: false, status: 'refunded' };
   const daysLeft = (+utcDate(pass.expiryDate) - +utcDate(date)) / 86400000;
   const expired = daysLeft < 0;
   const used = pass.remainingVisits === 0;
@@ -155,7 +156,7 @@ export function passOptions(state, memberId, now) {
   const weekday = utcDate(date).getUTCDay();
   const credit = state.passUsage.find(use => use.memberId === memberId && use.serviceDate === date &&
     use.status === 'completed' && !use.reusedFrom && !restored(state, use.usageId));
-  const options = state.memberPackages.filter(pass => pass.memberId === memberId).flatMap(pass => {
+  const options = state.memberPackages.filter(pass => pass.memberId === memberId && !pass.refundedAt).flatMap(pass => {
     const definition = packageDefinitions[pass.packageId];
     const eligibility = credit?.memberPackageId === pass.memberPackageId;
     const withinHours = time >= definition.openingTime + ':00' && time <= definition.closingTime + ':00';

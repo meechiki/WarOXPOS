@@ -8,6 +8,8 @@ import {
 import { html } from './membership.mjs';
 import { readImport } from './tabular-files.mjs';
 import { drawBarcode } from './barcode.mjs';
+import { registerPurchase } from '../domain/finance.mjs';
+import { purchaseFields } from './finance.mjs';
 
 const tabs = { catalog: 'รายการสินค้า', receiving: 'รับสินค้าเข้า', count: 'ตรวจนับ', history: 'ประวัติ' };
 const statuses = { low: 'ใกล้หมด', out: 'หมดสต็อก', negative: 'สต็อกติดลบ',
@@ -441,6 +443,9 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         </div>
         <div data-stock-lines></div>
         <div class="inventory-actions"><button type="button" class="btn-ghost" data-add-line>+ เพิ่มรายการรับ</button></div>
+        <details class="inventory-optional"><summary>การชำระเงิน (ถ้ามี)</summary>
+          ${purchaseFields({ optional: true })}
+        </details>
         ${formError}<div>${submit('บันทึกรับสินค้า')}</div>
       </form></div>`;
     const form = $('inventory-receiving-form');
@@ -489,14 +494,21 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         });
       };
     });
-    guardForm(form, form => transact(state => receiveCombinedStock(state, {
-      id: reference, receivedDate: value(form,'receivedDate'), source: value(form,'source'),
-      items: list().map(line => ({
-        productId: lineValue(line,'productId'), quantity: lineValue(line,'quantity'), unit: lineValue(line,'unit'),
-        factor: Number(line.querySelector('[name=unit]').selectedOptions[0]?.dataset.factor),
-        packageCost: lineValue(line,'packageCost'), expiryDate: lineValue(line,'expiryDate')
-      }))
-    }, getRole(), Date.now())), receipt => {
+    guardForm(form, form => transact(state => {
+      const actor = getRole();
+      const now = Date.now();
+      const receipt = receiveCombinedStock(state, {
+        id: reference, receivedDate: value(form,'receivedDate'), source: value(form,'source'),
+        items: list().map(line => ({
+          productId: lineValue(line,'productId'), quantity: lineValue(line,'quantity'), unit: lineValue(line,'unit'),
+          factor: Number(line.querySelector('[name=unit]').selectedOptions[0]?.dataset.factor),
+          packageCost: lineValue(line,'packageCost'), expiryDate: lineValue(line,'expiryDate')
+        }))
+      }, actor, now);
+      const payment = Object.fromEntries(new FormData(form));
+      if (payment.status) registerPurchase(state, receipt.id, { ...payment, unit: payment.purchaseUnit }, actor, now);
+      return receipt;
+    }), receipt => {
       render();
       showToast(`บันทึกรับสินค้าจาก ${receipt.supplierName} แล้ว (${receipt.items.length} รายการ)`);
     });

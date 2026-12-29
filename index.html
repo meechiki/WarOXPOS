@@ -1857,6 +1857,7 @@ td {
 </style>
   <link rel="stylesheet" href="./src/ui/membership.css">
   <link rel="stylesheet" href="./src/ui/inventory.css">
+  <link rel="stylesheet" href="./src/ui/finance.css">
 </head>
 <body>
   <!-- ===================== 01 LOGIN ===================== -->
@@ -2210,6 +2211,7 @@ td {
       </div>
 
       <div id="inventory-view" class="view" hidden></div>
+      <div id="finance-view" class="view" hidden></div>
 
       <div id="settings-view" class="view" hidden>
         <section class="card settings-panel">
@@ -2255,6 +2257,8 @@ import {
 } from './src/domain/membership.mjs';
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
+import { createFinanceUI } from './src/ui/finance.mjs';
+import { initializeFinance } from './src/domain/finance.mjs';
 import { lineTotal, roundBaht, salesForDay } from './src/domain/pos-sales.mjs';
 import {
   initializeInventory, consolidateInventory, inventorySummary, isSellable, mayConfigure, recordInventorySale, saleAvailability, saveProduct
@@ -2298,7 +2302,7 @@ import {
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'ค้นหาด้วยบาร์โค้ดหรือชื่อสินค้า และเลือกดูตามหมวด' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดรวม รับสินค้า และตรวจนับ' },
-    { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
+    { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'ดูเงินเข้า–ออก บัญชีเงิน เจ้าหนี้ และรายการรออนุมัติ' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
     { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
     { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่า', sub: '' }
@@ -2381,11 +2385,11 @@ import {
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return consolidateInventory(initializeInventory(initializeMembership(parsed)));
+          return initializeFinance(consolidateInventory(initializeInventory(initializeMembership(parsed))));
         }
       }
     } catch {}
-    return consolidateInventory(initializeInventory(initializeMembership(createSeedState())));
+    return initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createSeedState()))));
   }
 
   function currentRole() {
@@ -2532,6 +2536,10 @@ import {
   const inventory = createInventoryUI({
     getState: () => state, getRole: currentRole, transact, showToast,
     closeModal: closeTagModal, roles: ROLES, normalizeBarcode: normalizeInventoryBarcode
+  });
+
+  const finance = createFinanceUI({
+    getState: () => state, getRole: currentRole, transact, showToast, closeModal: closeTagModal, roles: ROLES
   });
 
   function showToast(msg) {
@@ -3060,7 +3068,7 @@ import {
       const product = next.products.find(entry => entry.id === item.id);
       const category = product && next.categories.find(entry => entry.id === product.category);
       if (!isSellable(next, product)) throw new Error(`${product?.name || item.id} ถูกปิดการขาย กรุณาแก้ไขรายการ`);
-      return { ...item, name: product.name, price: product.price, account: category?.account || 'food', kind: 'product' };
+      return { ...item, name: product.name, price: product.price, account: category?.account || 'food', categoryName: category?.label, kind: 'product' };
     });
   }
 
@@ -3071,10 +3079,13 @@ import {
       for (const item of session.extras ?? []) {
         extras.set(item.id, (extras.get(item.id) ?? 0) + item.qty);
       }
+      const { fee } = calcFee(session, quotedAt);
+      const cap = (PROMOS[session.promo] || PROMOS.general).cap;
       return {
         id: sessionKey(session), kind: 'service', account: 'boardgame', qty: 1,
+        promo: fee === cap ? 'allDay' : session.promo,
         name: `ค่าเล่นป้าย ${String(session.tag).padStart(2, '0')}${session.passUsageId ? ' (Save Pass)' : ''}`,
-        price: calcFee(session, quotedAt).fee
+        price: fee
       };
     });
     const products = productLines(next, [...extras].map(([id, qty]) => ({ id, qty })));
@@ -3110,32 +3121,12 @@ import {
     if (!references.length) return;
     const quotedAt = Date.now();
     try {
-      const current = references.map(reference => requireSession(state, reference));
-      if (current.some(session => session.passUsageId || session.extras?.length)) {
-        beginSpecialPayment({ references, quotedAt, groups: checkoutGroups(state, references, quotedAt), back: actions.back });
-        return;
-      }
+      beginSpecialPayment({
+        references, quotedAt, groups: checkoutGroups(state, references, quotedAt), back: actions.back
+      });
     } catch (error) {
       showToast(error.message);
-      return;
     }
-
-    // Existing quick checkout for regular customers without items on their tag.
-    runChange(next => {
-      for (const reference of references) {
-        const session = requireSession(next, reference);
-        if (session.passUsageId || session.extras?.length) throw new Error('รายการป้ายเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
-      }
-      const [group] = checkoutGroups(next, references, quotedAt);
-      const receipt = createReceipt(next, { ...group, category: 'Checkout' }, { method: 'quick' });
-      for (const reference of references) delete next.sessions[reference.tag];
-      return receipt.total;
-    }, total => {
-      closeTagModal();
-      renderWorkspace();
-      if (actions.reopen) openTableModal(actions.tableId);
-      showToast(`รับชำระ ${references.length} ป้าย จำนวน ฿${total.toLocaleString('th-TH')} เรียบร้อย`);
-    });
   }
 
   function paymentGroup() {
@@ -3205,7 +3196,7 @@ import {
     const role = currentRole();
     const receipt = {
       id: `POS-${String(next.billSeq).padStart(5, '0')}`, at: Date.now(), account, category,
-      total, count: lines.reduce((count, line) => count + line.qty, 0), by: ROLES[role].name,
+      total, count: lines.reduce((count, line) => count + line.qty, 0), by: ROLES[role].name, role,
       items: lines, ...confirmation
     };
     recordInventorySale(next, lines, receipt, role, allowShort);
@@ -3982,7 +3973,7 @@ import {
           if (!confirm.isConnected || $('tag-modal').hidden) return;
           if (actor !== currentRole() || !mayConfigure(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
           if (loadState().resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
-          const next = consolidateInventory(initializeInventory(initializeMembership(createEmptyState())));
+          const next = initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createEmptyState()))));
           next.resetId = crypto.randomUUID();
           localStorage.setItem(STATE_KEY, JSON.stringify(next));
           localStorage.removeItem(ATTEMPT_KEY);
@@ -4009,12 +4000,13 @@ import {
     const isPay = currentNav === 'payment';
     const isMembers = currentNav === 'members';
     const isInventory = currentNav === 'stock';
+    const isFinance = currentNav === 'finance';
     const isSettings = currentNav === 'settings';
     if (!isPay) specialPayment = null;
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isSettings || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isFinance || isSettings || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
@@ -4026,10 +4018,11 @@ import {
     $('payment-view').hidden = !isPay;
     $('members-view').hidden = !isMembers;
     $('inventory-view').hidden = !isInventory;
+    $('finance-view').hidden = !isFinance;
     $('settings-view').hidden = !isSettings;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isSettings;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isFinance || isSettings;
 
     if (isDash) {
       renderDashboard();
@@ -4037,6 +4030,8 @@ import {
       renderSales();
     } else if (isInventory) {
       inventory.render();
+    } else if (isFinance) {
+      finance.render();
     } else if (isSettings) {
       const allowed = mayConfigure(currentRole());
       $('settings-reset-button').hidden = !allowed;

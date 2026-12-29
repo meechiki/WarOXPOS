@@ -16,7 +16,7 @@ const timestamp = value => new Intl.DateTimeFormat('th-TH', {
 }).format(value);
 const visits = pack => pack.remainingVisits === null ? 'ไม่จำกัด' : `${pack.remainingVisits} ครั้ง`;
 const option = (value, label) => `<option value="${html(value)}">${html(label)}</option>`;
-const statusClasses = { active: 'free', low: 'warning', expiring: 'warning', used: 'checkout', expired: 'checkout' };
+const statusClasses = { active: 'free', low: 'warning', expiring: 'warning', used: 'checkout', expired: 'checkout', refunded: 'checkout' };
 
 function statusBadges(pack, date) {
   const { status, low, expiring } = passStatus(pack, date);

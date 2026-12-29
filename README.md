@@ -43,3 +43,13 @@ Open **สต็อกสินค้า** for the catalog, receiving, counting,
 
 - Catalog import accepts CSV or the first worksheet of XLSX, including files exported from Google Sheets. Required headers are `sku`, `name`, `category`, `price`, and `baseUnit`. A category must already exist. Optional headers include `id`, `barcode`, `averageCost`, `stock`, `reserveStock`, `conversions`, `lowThreshold`, `expiryAlertDays`, and `isActive`. Enter base quantities as whole numbers and conversions as `ลัง=24; แพ็ก=6`. Opening movements are created for accepted positive quantities. Existing products and duplicate IDs, SKUs, or barcodes are not overwritten.
 - The catalog and movement tables export filtered records as CSV. Internal barcodes are printable as Code 128 labels. Use a scanner configured for Code 128 to scan those labels.
+
+## Finance demo
+
+Open **การเงิน** to review receipts, account movements, purchase payments, and approvals. The four POS accounts are cash box A and bank A for board games and cards, and cash box B and bank B for snacks and drinks. The payment screen collects the method for each business unit. Earlier table receipts without a payment method appear in **บัญชีเงินและการโอน** for manual allocation. Opening balances are entered by the Owner.
+
+In **สต็อกสินค้า → รับสินค้าเข้า**, open **การชำระเงิน (ถ้ามี)** to connect a receiving document to Finance immediately. Receivings saved without payment details appear in the Finance payables queue. Record amounts actually paid separately from expense approval. Purchases affect inventory and cash when applicable. Product costs enter the margin calculation from the sale receipt's cost snapshot.
+
+Owner settings are in **รายการรออนุมัติ**. The expense threshold and Save Pass recognition policy start unset. Shared expenses stay at shop level until the approver supplies an allocation. Save Pass cash receipts stay deferred until an applicable Owner-confirmed policy recognizes usage or elapsed days.
+
+Reconcile manually with a statement closing balance, or import CSV/XLSX with `date`, `amount`, and optional `reference` headers. Use ISO dates and signed amounts with money out negative. Export CSV, Excel, and Thai reports through the browser's print dialog. Finance uses browser-local demo storage and client-side roles. The cash-closing data interface is available without a shift-closing workflow or production bank connection.

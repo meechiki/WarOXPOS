@@ -34,7 +34,7 @@ function parseCsv(text) {
 }
 
 let excelLibrary;
-function getExcelLibrary() {
+export function getExcelLibrary() {
   excelLibrary ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = new URL('../vendor/xlsx.full.min.js', import.meta.url);
