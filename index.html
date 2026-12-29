@@ -1930,7 +1930,7 @@ td {
           <div class="kpi-card">
             <span>ยอดขายวันนี้</span>
             <strong id="kpi-sales">฿0</strong>
-            <small>เงินสด + เงินโอน</small>
+            <small>จากใบเสร็จของวันนี้</small>
           </div>
           <div class="kpi-card">
             <span>กำลังเล่น</span>
@@ -1988,7 +1988,7 @@ td {
                     <th>ป้าย</th>
                     <th>โต๊ะ</th>
                     <th>เวลา</th>
-                    <th>ค่าเล่น</th>
+                    <th>ยอดรวม</th>
                     <th style="text-align:right">จัดการ</th>
                   </tr>
                 </thead>
@@ -2255,6 +2255,7 @@ import {
 } from './src/domain/membership.mjs';
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
+import { lineTotal, roundBaht, salesForDay } from './src/domain/pos-sales.mjs';
 import {
   initializeInventory, consolidateInventory, inventorySummary, isSellable, mayConfigure, recordInventorySale, saleAvailability, saveProduct
 } from './src/domain/inventory.mjs';
@@ -2339,7 +2340,6 @@ import {
 
   function createEmptyState() {
     return {
-      todaySales: 0,
       categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
       products: [],
       heldBills: [],
@@ -2353,7 +2353,6 @@ import {
     const now = Date.now();
     return {
       ...createEmptyState(),
-      todaySales: 5250,
       products: DEFAULT_PRODUCTS.map(p => ({ ...p })),
       billSeq: 128,
       sessions: {
@@ -2661,6 +2660,14 @@ import {
   }
 
   // ---- 02 Dashboard Rendering ----
+  let dashboardSalesDate = '';
+
+  function renderDashboardSales(now) {
+    dashboardSalesDate = shopDateTime(now).date;
+    const total = salesForDay(state.salesHistory, dashboardSalesDate);
+    $('kpi-sales').textContent = `฿${total.toLocaleString('th-TH')}`;
+  }
+
   function renderDashboard() {
     const now = Date.now();
     const sessions = Object.values(state.sessions);
@@ -2669,7 +2676,7 @@ import {
     const checkoutList = sessions.filter(s => effectiveStatus(s, now) === 'checkout');
     const playingCount = sessions.length - checkoutList.length;
 
-    $('kpi-sales').textContent = `฿${state.todaySales.toLocaleString('th-TH')}`;
+    renderDashboardSales(now);
     $('kpi-playing').textContent = `${playingCount} คน`;
     $('kpi-playing-sub').textContent = checkoutList.length > 0
       ? `อีก ${checkoutList.length} คนรอชำระ`
@@ -2723,7 +2730,8 @@ import {
     } else {
       for (const s of sorted) {
         const status = effectiveStatus(s, now);
-        const { fee, elapsedMs } = calcFee(s, now);
+        const { elapsedMs } = calcFee(s, now);
+        const total = sessionTotal(s, now);
         const tr = document.createElement('tr');
         const tagText = String(s.tag).padStart(2, '0');
         const isPv = s.table === 'PV01';
@@ -2731,7 +2739,7 @@ import {
           <td><span class="tag-pill ${status}">${tagText}</span></td>
           <td><span class="table-pill${isPv ? ' pv' : ''}">${s.table}</span></td>
           <td class="mono-time" data-live-sec="${s.tag}">${formatDurationSec(elapsedMs)}</td>
-          <td data-live-fee="${s.tag}" style="font-weight:700">฿${fee}</td>
+          <td data-live-total="${s.tag}" style="font-weight:700">฿${total}</td>
           <td style="text-align:right">
             <button type="button" class="row-btn ${status === 'checkout' ? 'pay' : ''}">
               ${status === 'checkout' ? 'ชำระ' : 'ดู'}
@@ -2780,7 +2788,7 @@ import {
       count += item.qty;
       total += p.price * item.qty;
     }
-    return { count, total };
+    return { count, total: roundBaht(total) };
   }
 
   function addItemDirect(prod) {
@@ -3009,8 +3017,10 @@ import {
   };
 
   function sessionTotal(session, now) {
-    return calcFee(session, now).fee + (session.extras ?? []).reduce((total, item) =>
-      total + (getProduct(item.id)?.price ?? 0) * item.qty, 0);
+    const extraLines = (session.extras ?? []).map(item => ({
+      qty: item.qty, price: getProduct(item.id)?.price ?? 0
+    }));
+    return roundBaht(calcFee(session, now).fee + lineTotal(extraLines));
   }
 
   function extrasHtml(session) {
@@ -3052,10 +3062,6 @@ import {
       if (!isSellable(next, product)) throw new Error(`${product?.name || item.id} ถูกปิดการขาย กรุณาแก้ไขรายการ`);
       return { ...item, name: product.name, price: product.price, account: category?.account || 'food', kind: 'product' };
     });
-  }
-
-  function lineTotal(lines) {
-    return lines.reduce((sum, line) => sum + line.price * line.qty, 0);
   }
 
   function checkoutGroups(next, references, quotedAt) {
@@ -3116,15 +3122,14 @@ import {
 
     // Existing quick checkout for regular customers without items on their tag.
     runChange(next => {
-      let total = 0;
       for (const reference of references) {
         const session = requireSession(next, reference);
         if (session.passUsageId || session.extras?.length) throw new Error('รายการป้ายเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
-        total += calcFee(session, quotedAt).fee;
-        delete next.sessions[session.tag];
       }
-      next.todaySales += total;
-      return total;
+      const [group] = checkoutGroups(next, references, quotedAt);
+      const receipt = createReceipt(next, { ...group, category: 'Checkout' }, { method: 'quick' });
+      for (const reference of references) delete next.sessions[reference.tag];
+      return receipt.total;
     }, total => {
       closeTagModal();
       renderWorkspace();
@@ -3134,14 +3139,15 @@ import {
   }
 
   function paymentGroup() {
+    const lines = regularQuote ?? [];
     return specialPayment?.groups[specialPayment.confirmed.length] ??
-      { account: getCartAccount() || 'food', total: getCartTotals().total };
+      { account: lines[0]?.account || 'food', total: lineTotal(lines), lines };
   }
 
   function setPaymentMethod(method) {
     const { total } = paymentGroup();
     payMethod = method;
-    payCashInput = method === 'mixed' ? Math.floor(total / 2) : total;
+    payCashInput = method === 'mixed' ? roundBaht(total / 2) : total;
     payTransferConfirmed = false;
   }
 
@@ -3203,15 +3209,14 @@ import {
       items: lines, ...confirmation
     };
     recordInventorySale(next, lines, receipt, role, allowShort);
-    next.todaySales += total;
     next.salesHistory.unshift(receipt);
     return receipt;
   }
 
   function paymentConfirmation(total) {
     if (!total && specialPayment) return { method: 'none' };
-    if (payMethod === 'cash') return { method: 'cash', cashReceived: payCashInput, change: payCashInput - total };
-    if (payMethod === 'mixed') return { method: 'mixed', cashPart: payCashInput, transferPart: total - payCashInput };
+    if (payMethod === 'cash') return { method: 'cash', cashReceived: payCashInput, change: roundBaht(payCashInput - total) };
+    if (payMethod === 'mixed') return { method: 'mixed', cashPart: payCashInput, transferPart: roundBaht(total - payCashInput) };
     return { method: 'transfer' };
   }
 
@@ -3267,7 +3272,7 @@ import {
       currentNav = pending?.from ?? 'sales';
       renderNav();
       renderWorkspace();
-      const paid = receipts.reduce((sum, receipt) => sum + receipt.total, 0);
+      const paid = roundBaht(receipts.reduce((sum, receipt) => sum + receipt.total, 0));
       showToast(`เสร็จสิ้น · ฿${paid.toLocaleString('th-TH')}`);
       openReceiptModal(receipts, pending);
     } catch (error) {
@@ -3325,10 +3330,10 @@ import {
     });
 
     if (payMethod === 'cash') {
-      const change = payCashInput - total;
+      const change = roundBaht(payCashInput - total);
       panel.innerHTML = `
         <label class="field-label" style="margin-bottom:0">ยอดเงินที่รับ (บาท)
-          <input type="number" id="pay-cash-input" min="0" step="1" value="${payCashInput}">
+          <input type="number" id="pay-cash-input" min="0" step="0.01" value="${payCashInput}">
         </label>
         <div class="quick-cash-grid">
           <button type="button" class="cash-chip" data-cash="20">20</button>
@@ -3345,8 +3350,8 @@ import {
       `;
       const input = $('pay-cash-input');
       input.addEventListener('input', () => {
-        payCashInput = Number(input.value) || 0;
-        const diff = payCashInput - total;
+        payCashInput = roundBaht(Number(input.value) || 0);
+        const diff = roundBaht(payCashInput - total);
         const box = $('pay-change-box');
         box.classList.toggle('bad', diff < 0);
         box.querySelector('span').textContent = diff < 0 ? 'ยอดเงินยังไม่พอ' : 'เงินทอน';
@@ -3357,7 +3362,7 @@ import {
         chip.onclick = () => {
           payCashInput = chip.dataset.cash === 'exact' ? total : Number(chip.dataset.cash);
           input.value = payCashInput;
-          const diff = payCashInput - total;
+          const diff = roundBaht(payCashInput - total);
           const box = $('pay-change-box');
           box.classList.toggle('bad', diff < 0);
           box.querySelector('span').textContent = diff < 0 ? 'ยอดเงินยังไม่พอ' : 'เงินทอน';
@@ -3382,10 +3387,10 @@ import {
       });
     } else {
       const cashPart = Math.max(0, Number(payCashInput) || 0);
-      const transferPart = Math.max(0, total - cashPart);
+      const transferPart = Math.max(0, roundBaht(total - cashPart));
       panel.innerHTML = `
         <label class="field-label" style="margin-bottom:0">ยอดเงินสด (บาท)
-          <input type="number" id="pay-mix-cash" min="0" max="${total}" step="1" value="${cashPart}">
+          <input type="number" id="pay-mix-cash" min="0" max="${total}" step="0.01" value="${cashPart}">
         </label>
         <div class="change-box">
           <span>ยอดสแกนโอน (${acct === 'boardgame' ? 'บัญชีที่ 1' : 'บัญชีที่ 2'})</span>
@@ -3397,8 +3402,8 @@ import {
         </label>
       `;
       $('pay-mix-cash').addEventListener('input', e => {
-        payCashInput = Math.max(0, Number(e.target.value) || 0);
-        const rem = Math.max(0, total - payCashInput);
+        payCashInput = roundBaht(Math.max(0, Number(e.target.value) || 0));
+        const rem = Math.max(0, roundBaht(total - payCashInput));
         $('pay-mix-transfer').textContent = `฿${rem.toLocaleString('th-TH')}`;
         updatePayConfirmState(total);
       });
@@ -3431,14 +3436,11 @@ import {
     $('page-title').textContent = 'ชำระเงิน';
     $('page-sub').textContent = `บิล ${nextBillId} · ${ACCOUNT_LABEL[acct]}`;
 
-    const rows = (lines ?? cart.flatMap(item => {
-      const product = getProduct(item.id);
-      return product ? [{ ...item, name: product.name, price: product.price }] : [];
-    })).map(item => `<tr>
+    const rows = lines.map(item => `<tr>
         <td><strong>${html(item.name)}</strong></td>
         <td style="text-align:center">${item.qty}</td>
         <td style="text-align:right">฿${item.price}</td>
-        <td style="text-align:right;font-weight:700">฿${item.price * item.qty}</td>
+        <td style="text-align:right;font-weight:700">฿${roundBaht(item.price * item.qty)}</td>
       </tr>`).join('');
     $('pay-items-body').innerHTML = rows;
     $('pay-total').textContent = `฿${total.toLocaleString('th-TH')}`;
@@ -3454,14 +3456,14 @@ import {
   }
 
   function openReceiptModal(receipts, intent) {
-    const methodLabels = { cash: 'เงินสด', transfer: 'สแกนจ่าย / เงินโอน', mixed: 'ชำระแบบผสม', none: 'ไม่มียอดเรียกเก็บ' };
+    const methodLabels = { cash: 'เงินสด', transfer: 'สแกนจ่าย / เงินโอน', mixed: 'ชำระแบบผสม', none: 'ไม่มียอดเรียกเก็บ', quick: 'ชำระที่โต๊ะ' };
     $('modal-title').textContent = 'ใบเสร็จดิจิทัล';
     const badge = $('modal-status');
     badge.className = 'status-badge free';
     badge.textContent = 'เสร็จสิ้น';
     const receiptBoxes = receipts.map(receipt => {
       const itemRows = receipt.items.map(item =>
-        `<tr><td>${html(item.name)} × ${item.qty}</td><td style="text-align:right">฿${item.price * item.qty}</td></tr>`).join('');
+        `<tr><td>${html(item.name)} × ${item.qty}</td><td style="text-align:right">฿${roundBaht(item.price * item.qty)}</td></tr>`).join('');
       return `<div class="receipt-box">
         <div style="text-align:center;margin-bottom:8px">
           <strong>WAROX POS</strong><br>
@@ -3526,7 +3528,7 @@ import {
                 <button type="button" data-inc="${html(p.id)}">+</button>
               </div>
             </td>
-            <td style="text-align:right;font-weight:700">฿${p.price * item.qty}</td>
+            <td style="text-align:right;font-weight:700">฿${roundBaht(p.price * item.qty)}</td>
           </tr>
         `;
       }).join('');
@@ -3874,7 +3876,7 @@ import {
         const fee = sessionTotal(m, curNow);
         const st = effectiveStatus(m, curNow);
         const checked = picked.has(m.tag);
-        if (checked) selTotal += fee;
+        if (checked) selTotal = roundBaht(selTotal + fee);
         return `
           <div class="tb-member-row">
             <input type="checkbox" data-pick-tag="${m.tag}"${checked ? ' checked' : ''}>
@@ -4557,13 +4559,14 @@ import {
     const now = Date.now();
     $('top-date').textContent = formatThaiDate(new Date(now));
     if (currentNav === 'dashboard') {
+      if (shopDateTime(now).date !== dashboardSalesDate) renderDashboardSales(now);
       document.querySelectorAll('[data-live-sec]').forEach(el => {
         const s = state.sessions[Number(el.dataset.liveSec)];
         if (!s) return;
-        const { fee, elapsedMs } = calcFee(s, now);
+        const { elapsedMs } = calcFee(s, now);
         el.textContent = formatDurationSec(elapsedMs);
-        const feeEl = document.querySelector(`[data-live-fee="${s.tag}"]`);
-        if (feeEl) feeEl.textContent = `฿${fee}`;
+        const total = document.querySelector(`[data-live-total="${s.tag}"]`);
+        if (total) total.textContent = `฿${sessionTotal(s, now)}`;
       });
     }
   }, 1000);
