@@ -1844,6 +1844,16 @@ td {
   color: #ffffff;
 }
 
+.settings-panel {
+  width: min(100%, 640px);
+  align-self: flex-start;
+  gap: 10px;
+}
+.settings-panel h2 { font-size: 17px; margin: 0; }
+.settings-panel p, .reset-warning { font-size: 14px; color: var(--muted); margin: 0; }
+.settings-panel button { align-self: flex-start; }
+.reset-warning + .reset-warning { margin-top: 8px; }
+
 </style>
   <link rel="stylesheet" href="./src/ui/membership.css">
   <link rel="stylesheet" href="./src/ui/inventory.css">
@@ -2201,6 +2211,15 @@ td {
 
       <div id="inventory-view" class="view" hidden></div>
 
+      <div id="settings-view" class="view" hidden>
+        <section class="card settings-panel">
+          <h2>ข้อมูลบนเครื่องนี้</h2>
+          <p>ล้างข้อมูล WAROX POS ในเบราว์เซอร์นี้และเริ่มใหม่</p>
+          <p id="settings-reset-access" hidden>เฉพาะ Owner และ IT Admin ที่รีเซ็ตข้อมูลได้</p>
+          <button type="button" class="btn-danger" id="settings-reset-button">รีเซ็ตข้อมูลทั้งหมด</button>
+        </section>
+      </div>
+
       <!-- Later modules -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
@@ -2237,7 +2256,7 @@ import {
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import {
-  initializeInventory, consolidateInventory, inventorySummary, isSellable, recordInventorySale, saleAvailability, saveProduct
+  initializeInventory, consolidateInventory, inventorySummary, isSellable, mayConfigure, recordInventorySale, saleAvailability, saveProduct
 } from './src/domain/inventory.mjs';
 
 (() => {
@@ -2281,7 +2300,7 @@ import {
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'หน้า 09 — กำลังพัฒนา' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'หน้า 10 — กำลังพัฒนา' },
     { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
-    { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่าและพนักงาน', sub: 'หน้า 12 — กำลังพัฒนา' }
+    { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่า', sub: '' }
   ];
 
   const STATUS_LABEL = {
@@ -2318,15 +2337,24 @@ import {
     { id: 'p-booster', name: 'ซองการ์ดสุ่ม', category: 'card', price: 120, stock: 14, lowThreshold: 6, barcode: '2000000000028' }
   ];
 
+  function createEmptyState() {
+    return {
+      todaySales: 0,
+      categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
+      products: [],
+      heldBills: [],
+      salesHistory: [],
+      billSeq: 0,
+      sessions: {}
+    };
+  }
+
   function createSeedState() {
     const now = Date.now();
     return {
+      ...createEmptyState(),
       todaySales: 5250,
-      lowStockCount: 8,
-      categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
       products: DEFAULT_PRODUCTS.map(p => ({ ...p })),
-      heldBills: [],
-      salesHistory: [],
       billSeq: 128,
       sessions: {
         3: { tag: 3, table: 'T02', promo: 'general', startedAt: now - 135 * 60000, status: 'checkout' },
@@ -2348,7 +2376,7 @@ import {
           if (!Array.isArray(parsed.categories) || !parsed.categories.length) {
             parsed.categories = DEFAULT_CATEGORIES.map(c => ({ ...c }));
           }
-          if (!Array.isArray(parsed.products) || !parsed.products.length) {
+          if (!Array.isArray(parsed.products)) {
             parsed.products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
           }
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
@@ -2368,9 +2396,11 @@ import {
 
   function transact(change) {
     const actor = currentRole();
+    const resetId = state.resetId;
     async function write() {
       if (!actor || actor !== currentRole()) throw new Error('กรุณาเข้าสู่ระบบเพื่อทำรายการ');
       const next = localStorage.getItem(STATE_KEY) === null ? structuredClone(state) : loadState();
+      if (next.resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
       const result = change(next);
       localStorage.setItem(STATE_KEY, JSON.stringify(next));
       state = next;
@@ -3921,6 +3951,52 @@ import {
   let ciDefaultTable = 'T01';
   const ciPassDrafts = new Map();
 
+  function openResetConfirmation() {
+    const actor = currentRole();
+    if (!mayConfigure(actor)) return;
+    const resetId = state.resetId;
+    $('modal-title').textContent = 'ยืนยันการรีเซ็ตข้อมูลทั้งหมด';
+    $('modal-status').className = 'status-badge checkout';
+    $('modal-status').textContent = 'กู้คืนไม่ได้';
+    $('modal-body').innerHTML = `
+      <p class="reset-warning">ระบบจะล้างสินค้า สต็อก สมาชิก Save Pass บิล ประวัติ และคิวโต๊ะในเบราว์เซอร์นี้ แล้วออกจากระบบ</p>
+      <p class="reset-warning">หลังเข้าสู่ระบบอีกครั้ง จะเริ่มด้วยหมวดมาตรฐานและรายการว่าง</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="settings-reset-cancel">ยกเลิก</button>
+        <button type="button" class="btn-danger" id="settings-reset-confirm">ยืนยันรีเซ็ต</button>
+      </div>`;
+    const cancel = $('settings-reset-cancel');
+    const confirm = $('settings-reset-confirm');
+    cancel.onclick = () => { closeTagModal(); $('settings-reset-button').focus(); };
+    confirm.onclick = async () => {
+      if (!navigator.locks) {
+        showToast('เบราว์เซอร์นี้ไม่รองรับการบันทึกข้อมูล');
+        return;
+      }
+      confirm.disabled = true;
+      cancel.disabled = true;
+      try {
+        await navigator.locks.request(STATE_KEY, () => {
+          if (!confirm.isConnected || $('tag-modal').hidden) return;
+          if (actor !== currentRole() || !mayConfigure(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
+          if (loadState().resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
+          const next = consolidateInventory(initializeInventory(initializeMembership(createEmptyState())));
+          next.resetId = crypto.randomUUID();
+          localStorage.setItem(STATE_KEY, JSON.stringify(next));
+          localStorage.removeItem(ATTEMPT_KEY);
+          localStorage.removeItem(SESSION_KEY);
+          location.reload();
+        });
+      } catch (error) {
+        showToast(error.message);
+        confirm.disabled = false;
+        cancel.disabled = false;
+      }
+    };
+    $('tag-modal').hidden = false;
+    cancel.focus();
+  }
+
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
@@ -3931,14 +4007,15 @@ import {
     const isPay = currentNav === 'payment';
     const isMembers = currentNav === 'members';
     const isInventory = currentNav === 'stock';
+    const isSettings = currentNav === 'settings';
     if (!isPay) specialPayment = null;
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isSettings || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
-    document.querySelectorAll('.hub-tab').forEach(btn => {
+    document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.hub === hubTab);
     });
 
@@ -3947,9 +4024,10 @@ import {
     $('payment-view').hidden = !isPay;
     $('members-view').hidden = !isMembers;
     $('inventory-view').hidden = !isInventory;
+    $('settings-view').hidden = !isSettings;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isSettings;
 
     if (isDash) {
       renderDashboard();
@@ -3957,6 +4035,10 @@ import {
       renderSales();
     } else if (isInventory) {
       inventory.render();
+    } else if (isSettings) {
+      const allowed = mayConfigure(currentRole());
+      $('settings-reset-button').hidden = !allowed;
+      $('settings-reset-access').hidden = allowed;
     } else if (isMembers) {
       membership.render();
     } else if (isPay) {
@@ -4379,6 +4461,8 @@ import {
     renderShell();
   };
 
+  $('settings-reset-button').onclick = openResetConfirmation;
+
   $('btn-quick-sales').onclick = () => {
     currentNav = 'sales';
     renderNav();
@@ -4443,7 +4527,7 @@ import {
     if (e.target === $('tag-modal')) closeTagModal();
   });
 
-  document.querySelectorAll('.hub-tab').forEach(btn => {
+  document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
     btn.onclick = () => {
       hubTab = btn.dataset.hub;
       renderWorkspace();
@@ -4486,7 +4570,12 @@ import {
 
   window.addEventListener('storage', event => {
     if (event.key !== STATE_KEY) return;
-    state = loadState();
+    const next = loadState();
+    if (next.resetId !== state.resetId) {
+      location.reload();
+      return;
+    }
+    state = next;
     const editingCheckin = currentNav === 'checkin' && hubTab === 'tags' && ciSelected.length;
     if ($('app-shell').hidden) return;
     if (currentNav === 'stock') inventory.refresh();

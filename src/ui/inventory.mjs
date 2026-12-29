@@ -72,8 +72,8 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   let adjustmentFilter = '';
 
   root.innerHTML = `<div class="kpi-grid" id="inventory-kpis"></div>
-    <div class="hub-tabs" id="inventory-tabs" role="group" aria-label="เมนูคลังสินค้า">
-      ${Object.entries(tabs).map(([id, label]) => `<button type="button" class="hub-tab" data-stock-tab="${id}">${label}</button>`).join('')}
+    <div class="inventory-tabs" id="inventory-tabs" role="group" aria-label="เมนูคลังสินค้า">
+      ${Object.entries(tabs).map(([id, label]) => `<button type="button" data-stock-tab="${id}">${label}</button>`).join('')}
     </div><div class="card inventory-panel" id="inventory-panel"></div>`;
   const panel = $('inventory-panel');
 
@@ -153,7 +153,6 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   function render() {
     updateKpis();
     root.querySelectorAll('[data-stock-tab]').forEach(button => {
-      button.classList.toggle('active', button.dataset.stockTab === activeTab);
       button.setAttribute('aria-pressed', String(button.dataset.stockTab === activeTab));
     });
     const sections = { catalog: renderCatalog, receiving: renderReceiving,
@@ -683,24 +682,54 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
 
   function renderHistory() {
     const scope = getState().products.find(product => product.id === ledger.productId);
-    panel.innerHTML = `${scope ? `<div class="inventory-actions"><strong>ประวัติ ${html(scope.name)}</strong>
-      ${button('inventory-history-clear','ดูประวัติทั้งหมด')}</div>` : ''}<div class="inventory-filters">${select('history-mode','ประเภทประวัติ',options({
-      movements:'Stock Movement',receiving:'เอกสารรับสินค้า',counts:'เอกสารตรวจนับ',audit:'การแก้ไขข้อมูล',discrepancies:'รายการผิดปกติ',...(scope ? {} : { imports:'การนำเข้า' })
-    },ledger.mode))}</div>
-    ${ledger.mode === 'movements' ? `<div class="inventory-filters">${input('history-q','สินค้า / อ้างอิง',ledger.q,'type="search"')}
-       ${select('history-type','ประเภท Movement',options({'':'ทั้งหมด',...movementLabels},ledger.type))}
-       ${select('history-location','คลัง',options({'':'ทุกคลัง',...locations},ledger.location))}
-       ${select('history-role','ผู้ดำเนินการ',options({'':'ทุกคน',...Object.fromEntries(Object.keys(roles).map(role=>[role,actor(role)])),
-       migration:'ย้ายข้อมูลเดิม'},ledger.role))}
-       ${input('history-from','ตั้งแต่',ledger.from,'type="date"')}${input('history-to','ถึง',ledger.to,'type="date"')}
-       ${button('inventory-export-movements','ส่งออก CSV')}</div>` : ''}
+    const movements = ledger.mode === 'movements';
+    const advancedKeys = ['type', 'location', 'role'];
+    panel.innerHTML = `<div class="inventory-history-header">
+      <h3 id="inventory-history-title" tabindex="-1">${scope ? `ประวัติ ${html(scope.name)}` : 'ประวัติสต็อก'}</h3>
+      <div class="inventory-history-actions">
+        ${scope ? button('inventory-history-clear','ดูทุกสินค้า') : ''}
+        ${movements ? button('inventory-export-movements','ส่งออก CSV') : ''}
+      </div>
+    </div>
+    <div class="inventory-history-filters">
+      ${select('history-mode','ประเภทประวัติ',options({
+        movements:'เคลื่อนไหวสต็อก',receiving:'เอกสารรับสินค้า',counts:'เอกสารตรวจนับ',audit:'การแก้ไขข้อมูล',
+        discrepancies:'รายการผิดปกติ',...(scope ? {} : { imports:'การนำเข้า' })
+      },ledger.mode))}
+      ${movements ? `${input('history-q','ค้นหาประวัติ',ledger.q,'type="search" placeholder="ชื่อสินค้า หรือเลขอ้างอิง"')}
+        <div class="inventory-history-dates" role="group" aria-label="ช่วงวันที่">
+          ${input('history-from','ตั้งแต่วันที่',ledger.from,'type="date"')}
+          ${input('history-to','ถึงวันที่',ledger.to,'type="date"')}
+        </div>` : ''}
+    </div>
+    ${movements ? `<details class="inventory-history-more">
+      <summary>ตัวกรองเพิ่มเติม<span id="inventory-history-filter-count" class="inventory-history-filter-count" hidden></span></summary>
+      <div class="inventory-filters">
+        ${select('history-type','ประเภทการเคลื่อนไหว',options({'':'ทั้งหมด',...movementLabels},ledger.type))}
+        ${select('history-location','คลัง',options({'':'ทุกคลัง',...locations},ledger.location))}
+        ${select('history-role','ผู้ดำเนินการ',options({'':'ทุกคน',...Object.fromEntries(Object.keys(roles).map(role=>[role,actor(role)])),
+          migration:'ย้ายข้อมูลเดิม'},ledger.role))}
+      </div>
+    </details>` : ''}
        <div id="inventory-history-data" class="table-wrap" tabindex="0" aria-label="ประวัติคลังสินค้า"></div>`;
-    if (scope) $('inventory-history-clear').onclick = () => { ledger.productId = ''; renderHistory(); };
+    if (scope) $('inventory-history-clear').onclick = () => {
+      ledger.productId = '';
+      renderHistory();
+      $('inventory-history-title').focus();
+    };
     panel.querySelector('[name=history-mode]').onchange = event => { ledger.mode = event.target.value; renderHistory(); };
-    if (ledger.mode === 'movements') {
+    if (movements) {
+      const updateAdvancedCount = () => {
+        const count = advancedKeys.filter(key => ledger[key]).length;
+        const badge = $('inventory-history-filter-count');
+        badge.hidden = !count;
+        badge.textContent = count;
+      };
+      updateAdvancedCount();
       for (const key of ['q','type','location','role','from','to']) {
         panel.querySelector(`[name="history-${key}"]`).addEventListener(key === 'q' ? 'input' : 'change', event => {
           ledger[key] = event.target.value;
+          updateAdvancedCount();
           drawHistory();
         });
       }
@@ -726,7 +755,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
           `${timestamp(entry.at)}<br><small>${html(actor(entry.actor))}</small>`, `${html(entry.productName)}<br><small>${html(entry.productId)}</small>`,
           `${movementLabels[entry.type]}<br><small>${locations[entry.location]}</small>`, amount(entry.before), amount(entry.change),
           amount(entry.after), money(entry.unitCost), `${html(entry.referenceId)}<br><small>${html(entry.id)}${entry.relatedId ? ' · ' + html(entry.relatedId) : ''}</small><br>${html(entry.reason)}`,
-          `<button class="row-btn" data-related-movement="${html(entry.id)}">${entry.type==='sale' ? 'รับคืนจริง' : 'ลง Correction'}</button>`
+          `<button class="row-btn" data-related-movement="${html(entry.id)}">${entry.type==='sale' ? 'รับคืนจริง' : 'ปรับยอด'}</button>`
         ]), 'inventory-ledger');
       node.querySelectorAll('[data-related-movement]').forEach(button => {
         button.onclick = () => adjustmentForm(state.stockMovements.find(entry => entry.id === button.dataset.relatedMovement));
