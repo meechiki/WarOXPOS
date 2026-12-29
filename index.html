@@ -574,7 +574,7 @@ select:focus {
 
 .dash-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr);
   gap: 12px;
   flex: 1;
   min-height: 0;
@@ -1447,6 +1447,131 @@ td {
   .pay-grid { grid-template-columns: 1fr; overflow-y: auto; }
 }
 
+/* ===================== 05 CHECK-IN / CHECK-OUT ===================== */
+.table-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.table-pill.pv {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.mono-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.ci-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ci-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ci-toolbar input {
+  flex: 1;
+  min-width: 150px;
+  margin-top: 0;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+.ci-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ci-chip {
+  border: 1.5px solid #bbf7d0;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ci-chip:hover { filter: brightness(0.96); }
+.ci-chip.clear {
+  background: #f1f5f9;
+  border-color: var(--border);
+  color: #475569;
+}
+
+.tag-btn.selected {
+  background: var(--blue-soft) !important;
+  border-color: var(--blue) !important;
+  color: var(--blue-dark) !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.28);
+}
+
+.selected-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.sel-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--blue-dark);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sel-tag-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+  line-height: 1;
+}
+
+.ci-panel-empty {
+  text-align: center;
+  color: #94a3b8;
+  padding: 40px 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .ci-grid { grid-template-columns: 1fr; overflow-y: auto; }
+}
+
 </style>
 </head>
 <body>
@@ -1576,7 +1701,8 @@ td {
               <table>
                 <thead>
                   <tr>
-                    <th>ป้าย / โต๊ะ</th>
+                    <th>ป้าย</th>
+                    <th>โต๊ะ</th>
                     <th>เวลา</th>
                     <th>ค่าเล่น</th>
                     <th style="text-align:right">จัดการ</th>
@@ -1684,7 +1810,46 @@ td {
         </div>
       </div>
 
-      <!-- Placeholder for pages 05-13 -->
+      <!-- 05 Check-in / Check-out View -->
+      <div id="checkin-view" class="view" hidden>
+        <div class="ci-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>เลือกป้ายหมายเลข (01–50)</h3>
+              <div class="legend">
+                <span><i class="free"></i>ว่าง</span>
+                <span><i class="playing"></i>กำลังเล่น</span>
+                <span><i class="warning"></i>ใกล้หมดเวลา</span>
+                <span><i class="checkout"></i>รอชำระ</span>
+              </div>
+            </div>
+            <div class="ci-toolbar">
+              <input id="ci-search" type="text" autocomplete="off" placeholder="สแกนป้าย หรือพิมพ์เลขป้าย (Enter)">
+              <div class="ci-quick-bar">
+                <button type="button" class="ci-chip" data-pick="2">+2 คน</button>
+                <button type="button" class="ci-chip" data-pick="3">+3 คน</button>
+                <button type="button" class="ci-chip" data-pick="4">+4 คน</button>
+                <button type="button" class="ci-chip" data-pick="5">+5 คน</button>
+                <button type="button" class="ci-chip clear" id="ci-clear-sel">ล้างที่เลือก</button>
+              </div>
+            </div>
+            <div class="tag-grid-wrap">
+              <div class="tag-grid" id="ci-tag-grid"></div>
+            </div>
+            <p class="card-foot-note">คลิกหลายป้ายว่างพร้อมกันได้ หรือกด +2 / +3 / +4 / +5 เพื่อเลือกป้ายว่างถัดไปอัตโนมัติ</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 id="ci-panel-title">ลงทะเบียนลูกค้าใหม่</h3>
+              <span class="acct-badge" id="ci-panel-badge">0 ป้าย</span>
+            </div>
+            <div id="ci-panel-body" style="flex:1;overflow-y:auto;min-height:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Placeholder for pages 06-13 -->
       <div id="placeholder-view" class="placeholder-card" hidden>
         <div>
           <h2 id="placeholder-title"></h2>
@@ -1743,12 +1908,12 @@ td {
   const PROMOS = {
     general: { label: 'บุคคลทั่วไป / นศ. (฿50/ชม. · เกินเวลา 10 นาที)', grace: 10, cap: 200 },
     student: { label: 'นักเรียน (฿50/ชม. · เกินเวลา 15 นาที)', grace: 15, cap: 200 },
-    student_promo: { label: 'โปรนักเรียน จ.-ศ. 14:00-19:00 (฿100)', grace: 15, cap: 200, flat: 100 }
+    student_promo: { label: 'โปรนักเรียน ฿100 / 5 ชม. (ก่อน 10:00 นับถึง 15:00 น.)', grace: 15, cap: 200, isStudentPromo: true }
   };
 
   const NAV_ITEMS = [
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
-    { id: 'checkin', icon: '♙', label: 'ลูกค้าเข้า-ออก', title: 'ลูกค้าเข้า-ออก', sub: 'หน้า 05 — กำลังพัฒนา' },
+    { id: 'checkin', icon: '♙', label: 'ลูกค้าเข้า-ออก', title: 'ลูกค้าเข้า-ออก', sub: 'เลือกหลายป้ายพร้อมกัน จับเวลา และคิดค่าบริการ' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'สแกนบาร์โค้ด เลือกจากรูปสินค้า หรือค้นหาชื่อ' },
     { id: 'tables', icon: '▦', label: 'จัดการโต๊ะ', title: 'จัดการโต๊ะ', sub: 'หน้า 06 — กำลังพัฒนา' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'หน้า 07 — กำลังพัฒนา' },
@@ -1842,21 +2007,47 @@ td {
     localStorage.setItem(STATE_KEY, JSON.stringify(next));
   }
 
-  // Fee calculation matching README.md rules
+  // Fee calculation matching updated README & owner rules
   function calcFee(session, now) {
     const promo = PROMOS[session.promo] || PROMOS.general;
-    const mins = Math.max(0, Math.floor((now - session.startedAt) / 60000));
-    if (promo.flat) {
-      return { fee: promo.flat, mins, nearAlert: false };
+    const elapsedMs = Math.max(0, now - session.startedAt);
+    const mins = Math.floor(elapsedMs / 60000);
+
+    if (promo.isStudentPromo) {
+      const startDate = new Date(session.startedAt);
+      const startHour = startDate.getHours() + startDate.getMinutes() / 60;
+      if (startHour < 19) {
+        // Before 10:00 -> promo window starts at 10:00 (5 hrs until 15:00)
+        // 10:00 - 19:00 -> 5 hrs from check-in time
+        const effectiveStart = new Date(session.startedAt);
+        if (startHour < 10) effectiveStart.setHours(10, 0, 0, 0);
+        const promoMins = Math.max(0, Math.floor((now - effectiveStart.getTime()) / 60000));
+        const limitMins = 300; // 5 hours
+        const grace = 15;
+        let fee = 100;
+        let nearAlert = false;
+        if (promoMins > limitMins + grace) {
+          const extraHours = Math.ceil((promoMins - limitMins - grace) / 60);
+          fee = Math.min(200, 100 + extraHours * 50);
+          const remAfterBase = (promoMins - limitMins) % 60;
+          if (fee < 200 && remAfterBase >= 55) nearAlert = true;
+          if (fee < 200 && remAfterBase >= grace - 5 && remAfterBase <= grace) nearAlert = true;
+        } else {
+          if (promoMins >= limitMins - 5 && promoMins < limitMins) nearAlert = true;
+          if (promoMins >= limitMins + grace - 5 && promoMins <= limitMins + grace) nearAlert = true;
+        }
+        return { fee, mins, elapsedMs, nearAlert };
+      }
+      // After 19:00 -> standard student hourly rate (50/hr, grace 15, cap 200)
     }
+
     const baseHours = Math.floor(mins / 60);
     const rem = mins % 60;
-    let hoursCharged = baseHours === 0 ? 1 : baseHours + (rem > promo.grace ? 1 : 0);
+    const hoursCharged = baseHours === 0 ? 1 : baseHours + (rem > promo.grace ? 1 : 0);
     const fee = Math.min(promo.cap, hoursCharged * 50);
-    // Alert 5 min before nominal end or grace end (unless capped)
     const nearNominal = fee < promo.cap && rem >= 55;
     const nearGrace = fee < promo.cap && baseHours >= 1 && rem >= Math.max(0, promo.grace - 5) && rem <= promo.grace;
-    return { fee, mins, nearAlert: nearNominal || nearGrace };
+    return { fee, mins, elapsedMs, nearAlert: nearNominal || nearGrace };
   }
 
   function effectiveStatus(session, now) {
@@ -1871,6 +2062,14 @@ td {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return `${h}:${String(m).padStart(2, '0')}`;
+  }
+
+  function formatDurationSec(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
   function formatThaiDate(d) {
@@ -2053,18 +2252,20 @@ td {
 
     if (sorted.length === 0) {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td colspan="4" style="text-align:center;color:#94a3b8;padding:28px 6px;">ยังไม่มีลูกค้ากำลังใช้บริการ</td>`;
+      tr.innerHTML = `<td colspan="5" style="text-align:center;color:#94a3b8;padding:28px 6px;">ยังไม่มีลูกค้ากำลังใช้บริการ</td>`;
       tbody.append(tr);
     } else {
       for (const s of sorted) {
         const status = effectiveStatus(s, now);
-        const { fee, mins } = calcFee(s, now);
+        const { fee, elapsedMs } = calcFee(s, now);
         const tr = document.createElement('tr');
         const tagText = String(s.tag).padStart(2, '0');
+        const isPv = s.table === 'PV01';
         tr.innerHTML = `
-          <td><span class="tag-pill ${status}">${tagText}</span> ${s.table}</td>
-          <td>${formatDuration(mins)}</td>
-          <td>฿${fee}</td>
+          <td><span class="tag-pill ${status}">${tagText}</span></td>
+          <td><span class="table-pill${isPv ? ' pv' : ''}">${s.table}</span></td>
+          <td class="mono-time" data-live-sec="${s.tag}">${formatDurationSec(elapsedMs)}</td>
+          <td data-live-fee="${s.tag}" style="font-weight:700">฿${fee}</td>
           <td style="text-align:right">
             <button type="button" class="row-btn ${status === 'checkout' ? 'pay' : ''}">
               ${status === 'checkout' ? 'ชำระ' : 'ดู'}
@@ -2669,6 +2870,134 @@ td {
     renderBill();
   }
 
+  // ---- 05 Check-in / Check-out State & Rendering ----
+  let ciSelected = []; // selected free tag numbers for bulk check-in
+
+  function toggleCiTag(tagNum) {
+    if (state.sessions[tagNum]) {
+      openTagModal(tagNum);
+      return;
+    }
+    if (ciSelected.includes(tagNum)) {
+      ciSelected = ciSelected.filter(t => t !== tagNum);
+    } else {
+      ciSelected.push(tagNum);
+      ciSelected.sort((a, b) => a - b);
+    }
+    renderCheckin();
+  }
+
+  function pickNextFreeTags(n) {
+    let added = 0;
+    for (let i = 1; i <= TAG_COUNT && added < n; i++) {
+      if (!state.sessions[i] && !ciSelected.includes(i)) {
+        ciSelected.push(i);
+        added++;
+      }
+    }
+    ciSelected.sort((a, b) => a - b);
+    if (added === 0) {
+      showToast('ไม่มีป้ายว่างเหลือแล้ว');
+    } else {
+      showToast(`เลือกป้ายว่างเพิ่ม ${added} ป้าย`);
+    }
+    renderCheckin();
+  }
+
+  function renderCheckin() {
+    const now = Date.now();
+    const grid = $('ci-tag-grid');
+    grid.innerHTML = '';
+    for (let i = 1; i <= TAG_COUNT; i++) {
+      const s = state.sessions[i];
+      const status = effectiveStatus(s, now);
+      const isSel = ciSelected.includes(i);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `tag-btn ${status}${isSel ? ' selected' : ''}`;
+      b.textContent = String(i).padStart(2, '0');
+      b.title = s
+        ? `ป้าย ${String(i).padStart(2, '0')} · ${s.table} · ${STATUS_LABEL[status]}`
+        : isSel ? 'เลือกแล้ว (คลิกเพื่อยกเลิก)' : 'ว่าง (คลิกเพื่อเลือก)';
+      b.onclick = () => toggleCiTag(i);
+      grid.append(b);
+    }
+
+    const panelBody = $('ci-panel-body');
+    const badge = $('ci-panel-badge');
+    badge.className = ciSelected.length ? 'acct-badge food' : 'acct-badge';
+    badge.textContent = `${ciSelected.length} ป้าย`;
+
+    if (!ciSelected.length) {
+      $('ci-panel-title').textContent = 'ลงทะเบียนลูกค้าใหม่';
+      panelBody.innerHTML = `
+        <div class="ci-panel-empty">
+          คลิกเลือกป้ายสีเขียวทางซ้ายได้ทีละป้ายหรือหลายป้ายพร้อมกัน<br>
+          หรือกดปุ่ม <strong>+2 / +3 / +4 / +5</strong> ด้านบนเพื่อให้ระบบเลือกป้ายว่างให้อัตโนมัติ<br><br>
+          <small>หากต้องการแก้ไข ย้ายโต๊ะ หรือคิดเงินป้ายที่กำลังเล่น<br>กดคลิกที่ป้ายสีเหลือง / ส้ม / แดง ได้เลยครับ</small>
+        </div>
+      `;
+      return;
+    }
+
+    $('ci-panel-title').textContent = `เริ่มจับเวลา (${ciSelected.length} คน)`;
+    const chips = ciSelected.map(t =>
+      `<span class="sel-tag-chip">${String(t).padStart(2, '0')}<button type="button" data-unpick="${t}" aria-label="เอาออก">×</button></span>`
+    ).join('');
+    const tableOpts = TABLES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+    const promoOpts = Object.entries(PROMOS)
+      .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+      .join('');
+
+    panelBody.innerHTML = `
+      <div class="selected-tags">${chips}</div>
+      <label class="field-label" style="margin-bottom:12px">เลือกโต๊ะ
+        <select id="ci-table">${tableOpts}</select>
+      </label>
+      <label class="field-label" style="margin-bottom:12px">โปรโมชั่น
+        <select id="ci-promo">${promoOpts}</select>
+      </label>
+      <label class="field-label" style="margin-bottom:12px">หมายเหตุ (ไม่บังคับ)
+        <input type="text" id="ci-note" placeholder="เช่น มาเป็นกลุ่ม, รอเพื่อน">
+      </label>
+      <div class="modal-info" style="margin-bottom:14px">
+        <div><span>เวลาเข้า</span><strong class="mono-time">${formatTime(now)} น.</strong></div>
+        <div><span>จำนวน</span><strong>${ciSelected.length} คน</strong></div>
+      </div>
+      <div class="modal-actions" style="margin-top:0">
+        <button type="button" class="btn-green" id="ci-start-btn" style="padding:14px;font-size:15.5px">เริ่มจับเวลา ${ciSelected.length} คนพร้อมกัน</button>
+        <button type="button" class="btn-ghost" id="ci-cancel-btn">ยกเลิกที่เลือก</button>
+      </div>
+    `;
+
+    panelBody.querySelectorAll('[data-unpick]').forEach(btn => {
+      btn.onclick = () => {
+        const t = Number(btn.dataset.unpick);
+        ciSelected = ciSelected.filter(x => x !== t);
+        renderCheckin();
+      };
+    });
+    $('ci-cancel-btn').onclick = () => {
+      ciSelected = [];
+      renderCheckin();
+    };
+    $('ci-start-btn').onclick = () => {
+      const table = $('ci-table').value;
+      const promo = $('ci-promo').value;
+      const note = $('ci-note').value.trim();
+      const startedAt = Date.now();
+      for (const tag of ciSelected) {
+        state.sessions[tag] = { tag, table, promo, note, startedAt, status: 'playing' };
+      }
+      const count = ciSelected.length;
+      const tagsLabel = ciSelected.map(t => String(t).padStart(2, '0')).join(', ');
+      ciSelected = [];
+      saveState(state);
+      renderCheckin();
+      showToast(`เริ่มจับเวลา ${count} ป้าย (${tagsLabel}) ที่ ${table} แล้ว`);
+    };
+  }
+
   function renderWorkspace() {
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
@@ -2677,10 +3006,12 @@ td {
     const isDash = currentNav === 'dashboard';
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
+    const isCi = currentNav === 'checkin';
     $('dashboard-view').hidden = !isDash;
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
-    $('placeholder-view').hidden = isDash || isSales || isPay;
+    $('checkin-view').hidden = !isCi;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isCi;
 
     if (isDash) {
       renderDashboard();
@@ -2688,6 +3019,8 @@ td {
       renderSales();
     } else if (isPay) {
       renderPayment();
+    } else if (isCi) {
+      renderCheckin();
     } else {
       $('placeholder-title').textContent = meta.title;
       $('placeholder-desc').textContent = `${meta.sub} — เราจะคุยรายละเอียดและทำหน้านี้ต่อเป็นลำดับถัดไปครับ`;
@@ -3162,12 +3495,41 @@ td {
     if (e.target === $('tag-modal')) closeTagModal();
   });
 
-  // Live clock + timer refresh every 15s
+  document.querySelectorAll('[data-pick]').forEach(btn => {
+    btn.onclick = () => pickNextFreeTags(Number(btn.dataset.pick));
+  });
+  $('ci-clear-sel').onclick = () => {
+    ciSelected = [];
+    renderCheckin();
+  };
+  $('ci-search').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const num = parseInt($('ci-search').value.replace(/[^0-9]/g, ''), 10);
+    if (num >= 1 && num <= TAG_COUNT) {
+      toggleCiTag(num);
+      $('ci-search').value = '';
+    } else {
+      showToast('กรุณากรอกเลขป้าย 01–50');
+    }
+  });
+
+  // Live 1-second timer tick for active sessions on Dashboard
   setInterval(() => {
     if ($('app-shell').hidden) return;
-    $('top-date').textContent = formatThaiDate(new Date());
-    if (currentNav === 'dashboard') renderDashboard();
-  }, 15000);
+    const now = Date.now();
+    $('top-date').textContent = formatThaiDate(new Date(now));
+    if (currentNav === 'dashboard') {
+      document.querySelectorAll('[data-live-sec]').forEach(el => {
+        const s = state.sessions[Number(el.dataset.liveSec)];
+        if (!s) return;
+        const { fee, elapsedMs } = calcFee(s, now);
+        el.textContent = formatDurationSec(elapsedMs);
+        const feeEl = document.querySelector(`[data-live-fee="${s.tag}"]`);
+        if (feeEl) feeEl.textContent = `฿${fee}`;
+      });
+    }
+  }, 1000);
 
   renderShell();
 })();
