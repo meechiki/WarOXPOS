@@ -39,6 +39,13 @@ const table = (headers, rows) => `<div class="finance-table-wrap" tabindex="0"><
   ${rows.map(cells=>`<tr>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${headers.length}" class="finance-empty">ไม่มีรายการในช่วงที่เลือก</td></tr>`}</tbody></table></div>`;
 const status = value => `<span class="finance-status" data-status="${html(value)}">${html(statusNames[value] || value)}</span>`;
 const adjustmentDate = () => dateInput('date','วันที่เกิดรายการ')+input('backdate','เหตุผลเมื่อบันทึกย้อนหลัง');
+const DAY_MS = 86_400_000;
+const axisNumber = new Intl.NumberFormat('th-TH', { notation:'compact', maximumFractionDigits:2 });
+const shortDay = new Intl.DateTimeFormat('th-TH', { day:'numeric', month:'short', timeZone:'Asia/Bangkok' });
+const shortMonth = new Intl.DateTimeFormat('th-TH', { month:'short', year:'2-digit', timeZone:'Asia/Bangkok' });
+const fullMonth = new Intl.DateTimeFormat('th-TH', { month:'long', year:'numeric', timeZone:'Asia/Bangkok' });
+const fullYear = new Intl.DateTimeFormat('th-TH', { year:'numeric', timeZone:'Asia/Bangkok' });
+const utcDate = date => new Date(date + 'T00:00:00Z');
 function toText(value) { return typeof value === 'string' && /^[\x00-\x20]*[=+@-]/.test(value) ? "'"+value : value; }
 function csv(rows) {
   return '\uFEFF' + rows.map(row=>row.map(cell=>'"'+String(toText(cell)).replaceAll('"','""')+'"').join(',')).join('\r\n');
@@ -56,8 +63,9 @@ function rangeFor(preset) {
   const now = today();
   const [year,month] = now.split('-').map(Number);
   const day = Date.parse(now);
-  if (preset === 'yesterday') return {from:bucketDate(day-86400000),to:bucketDate(day-86400000)};
-  if (preset === 'week') return {from:bucketDate(day-((new Date(day).getUTCDay()+6)%7)*86400000),to:now};
+  if (preset === 'yesterday') return {from:bucketDate(day-DAY_MS),to:bucketDate(day-DAY_MS)};
+  if (preset === 'recent') return {from:bucketDate(day-6*DAY_MS),to:now};
+  if (preset === 'week') return {from:bucketDate(day-((new Date(day).getUTCDay()+6)%7)*DAY_MS),to:now};
   if (preset === 'month') return {from:now.slice(0,7)+'-01',to:now};
   if (preset === 'previous') return {from:bucketDate(Date.UTC(year,month-2,1)),to:bucketDate(Date.UTC(year,month-1,0))};
   return {from:now,to:now};
@@ -84,13 +92,93 @@ function chart(title, items, series) {
     <div class="finance-chart-body">${bars || '<p class="finance-empty">ยังไม่มีข้อมูล</p>'}</div></section>`;
 }
 
+function cashFlowPeriods(days, { from, to }) {
+  const length = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
+  const periods = new Map();
+  const size = length <= 31 ? 10 : length <= 730 ? 7 : 4;
+  const add = date => {
+    const period = date.slice(0, size);
+    if (!periods.has(period)) periods.set(period, { period, received:0, paid:0 });
+    return periods.get(period);
+  };
+  if (size === 10) {
+    for (let offset = 0; offset < length; offset++) add(bucketDate(Date.parse(from) + offset * DAY_MS));
+  } else if (size === 7) {
+    const month = utcDate(from.slice(0, 7) + '-01');
+    while (bucketDate(month) <= to) {
+      add(bucketDate(month));
+      month.setUTCMonth(month.getUTCMonth() + 1);
+    }
+  } else {
+    add(from);
+    add(to);
+  }
+  for (const day of days) {
+    const group = add(day.date);
+    group.received += day.received;
+    group.paid += day.paid;
+  }
+
+  const axisLabel = size === 4 ? fullYear : size === 7 ? shortMonth : shortDay;
+  return {
+    title: { 10:'เงินเข้า–ออกรายวัน', 7:'เงินเข้า–ออกรายเดือน', 4:'เงินเข้า–ออกรายปี' }[size],
+    periods: [...periods.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(row=>{
+      const date = row.period + { 4:'-01-01', 7:'-01', 10:'' }[size];
+      const label = size === 4 ? fullYear.format(utcDate(date)) : size === 7 ? fullMonth.format(utcDate(date)) : dateLabel(date);
+      return { ...row, label, axis: size === 10 && length > 7 ? Number(date.slice(8)) : axisLabel.format(utcDate(date)) };
+    })
+  };
+}
+
+function flowDetail({ label, received, paid }) {
+  return `<strong>${html(label)}</strong><div class="finance-flow-detail-values">
+    <span>เงินเข้า <b>${money(received)}</b></span>
+    <span>เงินออก <b>${money(paid)}</b></span>
+    <span>สุทธิ <b class="${received < paid ? 'finance-out' : 'finance-in'}">${money(received - paid)}</b></span>
+  </div>`;
+}
+
+function cashFlowChart({ title, periods }, summary, selected) {
+  const peak = Math.max(0, ...periods.map(day=>Math.max(day.received, day.paid)));
+  const ideal = Math.max(100, peak / 4);
+  const scale = 10 ** Math.floor(Math.log10(ideal));
+  const step = [1,2,2.5,5,10].find(multiplier=>multiplier * scale >= ideal) * scale;
+  const ticks = Array.from({length:5}, (_,index)=>step * (4-index));
+  return `<section class="finance-flow" aria-labelledby="finance-flow-title">
+    <div class="finance-flow-head">
+      <div><h4 id="finance-flow-title">${title}</h4>
+        <div class="finance-flow-key"><span>เงินเข้า</span><span>เงินออก</span></div>
+      </div>
+      <div class="finance-flow-net"><span>เงินสุทธิในช่วงที่เลือก</span>
+        <strong class="${summary.flow < 0 ? 'finance-out' : 'finance-in'}">${money(summary.flow)}</strong>
+      </div>
+    </div>
+    <div class="finance-flow-frame">
+      <div class="finance-flow-axis" aria-hidden="true">${ticks.map(tick=>`<div><span>${axisNumber.format(tick / 100)}</span></div>`).join('')}</div>
+      <div class="finance-flow-scroll">
+      <div class="finance-flow-plot" id="finance-flow-plot" style="--columns:${periods.length}">
+        <div class="finance-flow-grid" aria-hidden="true">${ticks.map(()=>'<div></div>').join('')}</div>
+        ${peak ? '' : '<p class="finance-flow-empty">ไม่มีเงินเข้า–ออกในช่วงนี้</p>'}
+        ${periods.map(({label, axis, received, paid}, index)=>`<button type="button" class="finance-flow-day" data-flow-period="${index}"
+          tabindex="${index===selected ? 0 : -1}" aria-pressed="${index===selected}"
+          aria-label="${html(label)} เงินเข้า ${money(received)} เงินออก ${money(paid)}">
+          <span class="finance-flow-bars" aria-hidden="true">
+            <i style="height:${received/ticks[0]*100}%"></i><i style="height:${paid/ticks[0]*100}%"></i>
+          </span><span class="finance-flow-label" aria-hidden="true">${axis}</span></button>`).join('')}
+      </div>
+      </div>
+    </div>
+    <div id="finance-flow-detail" class="finance-flow-detail" aria-live="polite">${flowDetail(periods[selected])}</div>
+  </section>`;
+}
+
 export function createFinanceUI({ getState, getRole, transact, showToast, closeModal, roles }) {
   const $ = id => document.getElementById(id);
   const root = $('finance-view');
   const body = $('modal-body');
   let tab = 'overview';
-  let preset = 'today';
-  let range = {...rangeFor(preset),unit:''};
+  let preset;
+  const range = { unit:'' };
   const filters = { query:'', account:'', kind:'', actor:'', status:'', sort:'new' };
   const name = actor => roles[actor]?.name || actor || '—';
   let statementRows = [];
@@ -135,6 +223,7 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
   }
 
   function render() {
+    preset ??= isSenior() ? 'recent' : 'today';
     if (preset!=='custom') Object.assign(range,rangeFor(preset));
     if (range.from > range.to) range.to=range.from;
     const scopedTabs = canApproveFinance(getRole()) ? tabNames : isSenior() ? {
@@ -152,7 +241,7 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
 
   function rangeControls() {
     return `<div class="finance-filters" id="finance-range">
-      ${select('preset','ช่วงวันที่',options({today:'วันนี้',yesterday:'เมื่อวาน',week:'สัปดาห์นี้',month:'เดือนนี้',previous:'เดือนก่อน',custom:'กำหนดเอง'},preset))}
+      ${select('preset','ช่วงวันที่',options({recent:'7 วันล่าสุด',month:'เดือนนี้',today:'วันนี้',yesterday:'เมื่อวาน',week:'สัปดาห์นี้',previous:'เดือนก่อน',custom:'กำหนดเอง'},preset))}
       ${preset==='custom' ? dateInput('from','ตั้งแต่วันที่',range.from) + dateInput('to','ถึงวันที่',range.to) : `<span class="finance-range-text">${dateLabel(range.from)}${range.from!==range.to?' – '+dateLabel(range.to):''}</span>`}
       ${select('unit','ฝั่งธุรกิจ',options({'':'รวมทั้งร้าน',boardgame:units.boardgame,food:units.food},range.unit))}
     </div>`;
@@ -180,13 +269,17 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
     const state=getState();
     const role=getRole();
     const {kpi,days,income,pass}=financeSummary(state,range,role);
+    const flow=cashFlowPeriods(days,range);
+    const activePeriod=flow.periods.findLastIndex(period=>period.received || period.paid);
+    const selected=activePeriod < 0 ? flow.periods.length - 1 : activePeriod;
     const tiles=(title,entries)=>`<div class="finance-kpi-group"><h3>${title}</h3><div class="finance-kpis">${entries.map(([text,val])=>
       `<div class="finance-kpi"><span>${text}</span><strong>${val}</strong></div>`).join('')}</div></div>`;
     const alerts=financeAlerts(state,role);
     setPanel(`<div class="finance-heading"><h3>ภาพรวมการเงิน</h3>${button('export','ส่งออกข้อมูล')}</div>
       ${rangeControls()}<div class="finance-scroll">
-      ${tiles('เงินสดและเงินในบัญชี', [['เงินรับ',money(kpi.received)],['เงินจ่าย',money(kpi.paid)],
-        ['กระแสเงินสดสุทธิ',money(kpi.flow)],['ยอดคงเหลือตามระบบ',money(kpi.balance)]])}
+      ${cashFlowChart(flow,kpi,selected)}
+      ${tiles('เงินสดและเงินในบัญชี', [['เงินเข้ารวม',money(kpi.received)],['เงินออกรวม',money(kpi.paid)],
+        ['ยอดคงเหลือตามระบบ',money(kpi.balance)]])}
       ${tiles('รายได้และกำไร', [['รายได้ที่รับรู้',money(kpi.recognized)],['ต้นทุนขาย',money(kpi.cogs)],
         ['กำไรขั้นต้น',kpi.missingCost?'ข้อมูลต้นทุนไม่ครบ':money(kpi.gross)],['ค่าใช้จ่ายดำเนินงาน',money(kpi.operating)],
         ['ค่าใช้จ่ายส่วนกลาง',money(kpi.shared)],['ความเสียหายจากสต็อก',money(kpi.losses)],
@@ -196,7 +289,6 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
       ${!state.finance.policy ? '<p class="finance-note">รอ Owner ยืนยันนโยบายรับรู้รายได้ Save Pass</p>' : ''}
       ${range.unit ? '<p class="finance-note">กำไรแยกฝั่งใช้เฉพาะค่าใช้จ่ายส่วนกลางที่มีการจัดสรรไว้</p>' : ''}
       <div class="finance-charts">
-        ${chart('เงินรับและเงินจ่าย',days,[['received','รับ'],['paid','จ่าย']])}
         ${chart('รายได้และค่าใช้จ่าย',days,[['revenue','รายได้'],['cost','ต้นทุนและค่าใช้จ่าย']])}
         ${chart('รายได้ตามประเภท',income.map(([label,total])=>({label,total})),[['total','รายได้']])}
         ${kpi.missingCost?'<section class="finance-chart"><h4>กำไรตามช่วงเวลา</h4><p class="finance-note">ข้อมูลต้นทุนขายไม่ครบ</p></section>':chart('กำไรตามช่วงเวลา',days,[['profit','กำไรประมาณการ']])}
@@ -208,6 +300,33 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
         pass.entries.filter(item=>item.date>=range.from&&item.date<=range.to).map(item=>[dateLabel(item.date),html(item.ref),html(item.packageId),money(item.amount)])) : ''}</details>
       <details class="finance-extra"><summary>แจ้งเตือน ${alerts.length} รายการ</summary>${table(['อ้างอิง','สถานะ'],alerts.map(item=>[html(item.reference),html(item.label)]))}</details>
       </div>`);
+    const plot=$('finance-flow-plot');
+    const columns=[...plot.querySelectorAll('[data-flow-period]')];
+    const scroll=plot.parentElement;
+    scroll.scrollLeft=Math.max(0,columns[selected].offsetLeft + columns[selected].offsetWidth - scroll.clientWidth);
+    const selectPeriod=column=>{
+      const active=plot.querySelector('[aria-pressed="true"]');
+      active.setAttribute('aria-pressed','false');
+      active.tabIndex=-1;
+      column.setAttribute('aria-pressed','true');
+      column.tabIndex=0;
+      $('finance-flow-detail').innerHTML=flowDetail(flow.periods[Number(column.dataset.flowPeriod)]);
+    };
+    plot.onclick=event=>{
+      const column=event.target.closest('[data-flow-period]');
+      if (column) selectPeriod(column);
+    };
+    plot.onkeydown=event=>{
+      const index=Number(event.target.dataset.flowPeriod);
+      const moves={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:columns.length-1};
+      if (!Object.hasOwn(moves,event.key)) return;
+      event.preventDefault();
+      const column=columns[Math.max(0,Math.min(moves[event.key],columns.length-1))];
+      if (column) {
+        selectPeriod(column);
+        column.focus();
+      }
+    };
   }
 
   function rowMatches(row) {
