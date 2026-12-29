@@ -60,6 +60,9 @@
 .inventory-optional > summary { cursor: pointer; color: #334155; font-size: 13px; font-weight: 700; margin-bottom: 7px; }
 .inventory-form .stock-line { margin-bottom: 6px; }
 .inventory-form .stock-line > button { margin-top: 5px; }
+.inventory-receiving-product { flex: 1 1 230px; display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.inventory-receiving-product > label { flex: 1 1 120px; min-width: 0; }
+.inventory-receiving-product > button { white-space: nowrap; margin-bottom: 6px; }
 .inventory-row-actions { display: flex; flex-wrap: wrap; gap: 4px; min-width: 165px; }
 .inventory-row-actions .row-btn { white-space: nowrap; }
 .inventory-delete { color: #b91c1c; }

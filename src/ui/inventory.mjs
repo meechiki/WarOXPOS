@@ -335,11 +335,12 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     if (back) $('inventory-label-back').onclick = back;
   }
 
-  function productForm(productId) {
+  function productForm(productId, onSaved) {
     const original = getState().products.find(product => product.id === productId);
+    const sku = original?.sku ?? (onSaved ? newId('SKU').slice(0, 12).toUpperCase() : '');
     const form = modalForm(original ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า', `
       ${input('name','ชื่อสินค้า',original?.name,'type="text" required maxlength="120"')}
-      <div class="inventory-row">${input('sku','SKU',original?.sku,'type="text" required maxlength="48"')}
+      <div class="inventory-row">${input('sku','SKU',sku,'type="text" required maxlength="48"')}
         ${select('category','หมวดหมู่',categoryOptions(original?.category))}</div>
       <div class="inventory-row">${input('barcode','บาร์โค้ด · พิมพ์หรือสแกน',original?.barcode,'type="text" maxlength="48" autocomplete="off"')}
         ${button('inventory-generate','สร้างรหัสร้าน')}${button('inventory-preview-barcode','ดูตัวอย่าง')}</div>
@@ -361,7 +362,12 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
             conversions: parseConversions(value(form,'conversions')), isActive: value(form,'isActive') === 'yes',
             image: current?.image
           }, getRole(), Date.now());
-        }), product => { render(); showToast('บันทึกสินค้า ' + product.name + ' แล้ว'); });
+        }), product => {
+          if (onSaved) onSaved(product);
+          else render();
+          showToast('บันทึกสินค้า ' + product.name + ' แล้ว');
+        });
+    if (onSaved) field(form, 'name').focus();
     const barcode = field(form,'barcode');
     $('inventory-generate').onclick = () => { barcode.value = makeBarcode(getState()); $('inventory-preview-barcode').click(); };
     $('inventory-preview-barcode').onclick = () => {
@@ -435,12 +441,15 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
           <datalist id="receiving-sources">${[...sources.values()].map(name => option(name, name)).join('')}</datalist>
         </div>
         <div data-stock-lines></div>
-        <div class="inventory-actions"><button type="button" class="btn-ghost" data-add-line>+ เพิ่มสินค้าอีก</button></div>
+        <div class="inventory-actions"><button type="button" class="btn-ghost" data-add-line>+ เพิ่มรายการรับ</button></div>
         ${formError}<div>${submit('บันทึกรับสินค้า')}</div>
       </form></div>`;
     const form = $('inventory-receiving-form');
     const list = lineEditor(form, () => `<div class="inventory-row">
-        ${select('productId','สินค้า',productOptions())}
+        <div class="inventory-receiving-product">
+          ${select('productId','สินค้า',productOptions())}
+          <button type="button" class="row-btn" data-create-receiving-product>+ สร้างสินค้าใหม่</button>
+        </div>
         ${input('quantity','จำนวนที่ได้รับ',1,'type="number" min="1" step="1" required')}
       </div><p data-receiving-unit class="inventory-note" hidden></p>
       <details class="inventory-optional"><summary>หน่วยรับ ราคาทุน และวันหมดอายุ (ถ้ามี)</summary>
@@ -468,6 +477,18 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         showUnit();
       };
       unit.onchange = showUnit;
+      line.querySelector('[data-create-receiving-product]').onclick = () => {
+        productForm(undefined, product => {
+          refresh();
+          if (!line.isConnected) return;
+          for (const control of form.querySelectorAll('[name=productId]')) {
+            const selected = control === productControl ? product.id : control.value;
+            control.innerHTML = productOptions(selected);
+          }
+          productControl.onchange();
+          line.querySelector('[name=quantity]').focus();
+        });
+      };
     });
     guardForm(form, form => transact(state => receiveCombinedStock(state, {
       id: reference, receivedDate: value(form,'receivedDate'), source: value(form,'source'),
