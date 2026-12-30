@@ -2276,7 +2276,7 @@ import {
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import { createRentalUI } from './src/ui/rental.mjs';
-import { initializeRental, rentalPaymentQuote, recordRentalPayment } from './src/domain/rental.mjs';
+import { initializeRental, rentalPaymentQuote, recordRentalPayment, handoverRental } from './src/domain/rental.mjs';
 import { createFinanceUI } from './src/ui/finance.mjs';
 import { initializeFinance, financeRows } from './src/domain/finance.mjs';
 import { createCashClosingUI, businessStatusLabel } from './src/ui/cash-closing.mjs';
@@ -3382,7 +3382,14 @@ import {
       const receipts = await transact(next => {
         if (currentNav !== 'payment' || pending !== specialPayment) throw new Error('ยกเลิกการชำระเงินแล้ว');
         if (pending?.rental) {
-          const payment=recordRentalPayment(next,pending.rental,pending.paymentId,Math.round(total*100),confirmation,currentRole(),Date.now());
+          const at=Date.now();
+          const payment=recordRentalPayment(next,pending.rental,pending.paymentId,Math.round(total*100),confirmation,currentRole(),at);
+          if (pending.rental.kind==='order') {
+            const order=next.rental.orders.find(row=>row.id===pending.rental.orderId);
+            if (order && !order.reserved && !order.handoverAt && order.paid===order.total) {
+              handoverRental(next,order.id,currentRole(),at);
+            }
+          }
           return [{ id:payment.id,total:payment.total/100 }];
         }
         if (pending?.references) {

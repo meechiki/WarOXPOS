@@ -265,11 +265,13 @@ export function createRentalOrder(state,input,actor,now) {
   const customer=customerFor(state,input.customer||{});
   if (!customer.memberId && !state.rental.customers.includes(customer)) state.rental.customers.push(customer);
   const orderId=(input.reserved?'RS':'RT')+String(++state.rental.counter).padStart(6,'0');
+  const preInspected=!input.reserved&&input.photoChecked===true;
   const order={...quote,id:orderId,reserved:!!input.reserved,createdAt:now,actor,paid:0,state:'open',
     customer:structuredClone(customer),items:quote.items.map((item,index)=>({...item,id:orderId+'-'+(index+1),status:'planned',
-      inspection:null,extensions:[],lateSegments:[]})),paymentIds:[],terms:state.rental.settings.terms};
+      inspection:preInspected?{condition:'ถ่ายรูปกล่องและเช็กอุปกรณ์เรียบร้อยแล้ว',complete:true,ready:true,existing:'',note:'',actor,at:now}:null,
+      extensions:[],lateSegments:[]})),paymentIds:[],terms:state.rental.settings.terms};
   state.rental.orders.push(order);
-  audit(state,order.reserved?'สร้างรายการจอง':'สร้างรายการเช่า',order.id,null,{copyIds:order.items.map(item=>item.copyId),total:order.total},'',actor,now);
+  audit(state,order.reserved?'สร้างรายการจอง':'สร้างรายการเช่า',order.id,null,{copyIds:order.items.map(item=>item.copyId),total:order.total,photoChecked:preInspected},'',actor,now);
   return order;
 }
 

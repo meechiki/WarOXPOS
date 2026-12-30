@@ -284,8 +284,9 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       '<button type="button" class="btn-ghost rental-add-game" data-rental-add-game hidden>+ เพิ่มเกม</button>'+
       (promotions.length ? `<details class="rental-promotion"><summary>ใช้โปรโมชั่น</summary>${
         select('promotionId','โปรโมชั่น',option('','ไม่ใช้โปรโมชั่น')+promotions.map(promo=>option(promo.id,promo.name)).join(''))}</details>` : '')+
+      (!reserved ? '<label class="rental-check"><input type="checkbox" name="photoChecked" required> ถ่ายรูปกล่องและเช็กอุปกรณ์เรียบร้อยแล้ว</label>' : '')+
       '<div class="rental-quote" data-rental-quote aria-live="polite" hidden></div>',
-      reserved?'บันทึกจอง':'บันทึกร่างเช่า',form=>mutate((state,actor,at)=>createRentalOrder(state,rentalInput(form,reserved),actor,at)),
+      reserved?'บันทึกจอง':'บันทึกเช่า',form=>mutate((state,actor,at)=>createRentalOrder(state,rentalInput(form,reserved),actor,at)),
       order=>orderDialog(order.id));
     const scanner=form.elements.copyScan;
     const lines=form.querySelector('[data-rental-lines]');
@@ -362,7 +363,8 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const customer=member ? {memberId:member.memberId} : {name,phone};
     const items=[...form.querySelectorAll('[data-rental-lines] > li')].map(line=>({copyId:line.dataset.copyId}));
     const durationNote=due-start===days*RENTAL_DAY ? '' : 'คำนวณจากช่วงเวลาเช่า เศษวันคิดเป็น 1 วัน';
-    return {customer,reserved,items,start,due,days,durationNote,promotionId:value(form,'promotionId')};
+    const photoChecked=!reserved&&checked(form,'photoChecked');
+    return {customer,reserved,items,start,due,days,durationNote,promotionId:value(form,'promotionId'),photoChecked};
   }
 
   function showCopyMatches(form,reserved,browse) {
@@ -458,29 +460,36 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       return next?`<p class="inventory-count-changed">${html(item.copyId)} ยังอยู่กับลูกค้า · มีกำหนดรับ ${html(next.id)} ${time(next.start)}</p>`:'';
     }).join('');
     const print=order.handoverAt?button('receipt','ใบรายการเช่า',order.id):'';
+    const awaitingWalkIn=order.state==='open'&&!order.cancellation&&!order.handoverAt&&!order.reserved;
     const buttons=order.state==='open'&&!order.cancellation&&!order.handoverAt ? [
       order.reserved&&!order.pickupAt?button('pickup','เตรียมรับเกม',order.id):'',
       order.reserved&&remaining?button('advance','รับเงินจอง',order.id):'',
-      !order.reserved&&remaining&&allReady?button('pay-order','รับค่าเช่าและมัดจำ',order.id,'btn-primary'):'',
+      awaitingWalkIn&&remaining?button('pay-order','ยืนยันชำระเงิน',order.id,'btn-green'):'',
       order.reserved&&remaining&&allReady&&now>=order.start?button('pay-order','รับยอดคงเหลือก่อนส่งมอบ',order.id,'btn-primary'):'',
       !remaining&&allReady?button('handover','ยืนยันส่งมอบเกม',order.id,'btn-green'):'',
       order.paid?button('refund-order','ขอคืนเงินและยกเลิก',order.id):button('cancel','ยกเลิกรายการ',order.id),
       order.paid&&order.reserved&&!order.noShowAt&&now>=order.start?button('no-show','บันทึกว่าลูกค้าไม่มารับ',order.id):''
     ].join('') : refund&&['pending','approved'].includes(refund.status)?button('refund-detail','ดูการคืนเงิน',refund.id):'';
+    const itemsTable=awaitingWalkIn
+      ? table(['เกม / กล่อง','กำหนดคืน'],order.items.map(item=>[
+          html(item.name)+'<br><small>'+html(item.copyId)+'</small>',
+          time(item.due)
+        ]))
+      : table(['เกม / กล่อง','คืน','สภาพ / การเงิน','จัดการ'],order.items.map(item=>[
+          html(item.name)+'<br><small>'+html(item.copyId)+'</small>',time(item.due)+(item.returnedAt?'<br>รับคืน '+time(item.returnedAt):''),
+          (item.inspection?.ready?'ตรวจสภาพก่อนเช่าแล้ว':item.inspection?'ยังไม่พร้อม':'รอตรวจสภาพ')+
+          (item.balance?`<br><small>หักมัดจำ ${money(item.balance.applied)} · คืนค้าง ${money(item.balance.refundDue)} · ค้างรับ ${money(item.balance.extraDue)}</small>`:''),
+          `<div class="rental-actions">${itemActions(order,item)}</div>`
+        ]));
     openDialog(html(order.rentalId||order.id),`<p><strong>${html(order.customer.name)}</strong> · ${status(statusKey)}
       ${order.customer.memberId?' · '+html(order.customer.memberId):''}</p>
       <p>${senior()?html(order.customer.phone):'เบอร์ลงท้าย '+html(order.customer.phone.slice(-4))} · เริ่ม ${time(order.start)} · ${html(employee(order.actor))}</p>
       <div class="rental-quote">ค่าเช่า ${money(order.fee)} · ส่วนลด ${money(order.discount)} · มัดจำ ${money(order.deposit)}
       · ชำระแล้ว ${money(order.paid)} · เหลือ ${money(remaining)}</div>
       ${alerts}
-      ${table(['เกม / กล่อง','คืน','สภาพ / การเงิน','จัดการ'],order.items.map(item=>[
-        html(item.name)+'<br><small>'+html(item.copyId)+'</small>',time(item.due)+(item.returnedAt?'<br>รับคืน '+time(item.returnedAt):''),
-        (item.inspection?.ready?'ตรวจสภาพก่อนเช่าแล้ว':item.inspection?'ยังไม่พร้อม':'รอตรวจสภาพ')+
-        (item.balance?`<br><small>หักมัดจำ ${money(item.balance.applied)} · คืนค้าง ${money(item.balance.refundDue)} · ค้างรับ ${money(item.balance.extraDue)}</small>`:''),
-        `<div class="rental-actions">${itemActions(order,item)}</div>`
-      ]))}
+      ${itemsTable}
       ${active&&order.items.filter(item=>item.status==='out').length>1?button('batch-return','รับคืนหลายกล่อง',order.id):''}
-      ${senior()?auditDetails(order):''}
+      ${!awaitingWalkIn&&senior()?auditDetails(order):''}
       <div class="modal-actions">${buttons}${print}
       ${order.policy==='pending'&&getRole()==='owner'&&records().settings.rentRecognition!=='pending'
         ?button('recognize','รับรองรายได้ค่าเช่า',order.id):''}${close}</div>`);
@@ -531,28 +540,41 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   function returnFields(item,index,lost) {
     const s='-'+index;
     const existing=item.inspection?.existing;
+    const lateRule=records().settings.lateRule;
+    const lateInfo=rentalLateQuote(getState(),item,Date.now());
+    const showManualLate=lateRule==='manual'&&(lateInfo.elapsed>records().settings.graceMinutes*60000);
     return `<fieldset class="rental-line" data-return-line="${html(item.id)}"><legend>${html(item.name)} · ${html(item.copyId)}</legend>
       <p>ครบกำหนด ${time(item.due)} · มัดจำ ${money(item.deposit)} · ค่าปรับเดิม ${money(item.late)} / วัน
       ${existing?' · ตำหนิเดิม '+html(existing):''}</p>
-      ${grid(local('at'+s,'เวลารับคืน / แจ้งสูญหาย',stamp(Date.now()))+
-        field('lateDays'+s,'จำนวนวันที่คิดค่าปรับ','','type="number" min="0" max="3650"')+
-        note('lateNote'+s,'เหตุผลสำหรับวันที่กำหนดเอง'))}
-      ${lost?cost('lostAmount'+s,'ชดเชยทั้งกล่อง',item.lost):
-        grid(note('box'+s,'สภาพกล่องหลังคืน','',true)+select('condition'+s,'สถานะหลังคืน',
-          options({available:'พร้อมให้เช่า',inspection:'รอตรวจสอบ',maintenance:'ส่งซ่อม',unavailable:'ไม่พร้อม'})))+
-        check('complete'+s,'ตรวจแล้ว อุปกรณ์ครบ')+
-        `<details class="inventory-optional"><summary>ความเสียหายหรืออุปกรณ์สูญหาย</summary>
+      <input type="hidden" name="at${s}" value="${stamp(Date.now())}">
+      ${showManualLate?grid(field('lateDays'+s,'จำนวนวันที่คิดค่าปรับ',0,'type="number" min="0" max="3650" required')+
+        note('lateNote'+s,'เหตุผลสำหรับวันที่กำหนดเอง','ตรวจสอบเวลาคืนแล้ว',true)):
+        `<input type="hidden" name="lateDays${s}" value="0"><input type="hidden" name="lateNote${s}" value="คืนตรงเวลา / ไม่เกินผ่อนผัน">`}
+      ${lost?cost('lostAmount'+s,'ชดเชยทั้งกล่อง',item.lost)+note('note'+s,'หมายเหตุ','',true):
+        check('normal'+s,'สภาพปกติ / อุปกรณ์ครบ',true)+
+        `<div data-issue-fields="${index}" hidden>
+          ${grid(note('box'+s,'สภาพกล่องหลังคืน','')+select('condition'+s,'สถานะหลังคืน',
+            options({inspection:'รอตรวจสอบ',maintenance:'ส่งซ่อม',unavailable:'ไม่พร้อม'})))}
           <datalist id="rental-damage-${index}">${Object.keys(item.standardDamage).map(label=>option(label,label)).join('')}</datalist>
-          <div data-damage-list>${damageFields(index)}</div><button type="button" class="row-btn" data-add-damage="${index}">+ เพิ่มค่าเสียหาย</button></details>`}
-      ${note('note'+s,'หมายเหตุ','',lost)}
+          <div data-damage-list>${damageFields(index)}</div>
+          <button type="button" class="row-btn" data-add-damage="${index}">+ เพิ่มค่าเสียหาย</button>
+          ${note('note'+s,'หมายเหตุ','')}
+        </div>`}
       <p class="rental-quote" data-settlement="${index}" aria-live="polite"></p></fieldset>`;
   }
 
   function returnForm(order,items,lost) {
-    const form=formDialog(lost?'แจ้งเกมสูญหาย':'รับคืนและตรวจสภาพ',
+    const form=formDialog(lost?'แจ้งเกมสูญหาย':'รับคืนเกม',
       items.map((item,index)=>returnFields(item,index,lost)).join(''),lost?'บันทึกเกมสูญหาย':'ยืนยันรับคืนเกม',
       form=>mutate((state,actor,now)=>returnRentalItems(state,order.id,returnInput(form,items,lost),actor,now,{lost})),()=>orderDialog(order.id));
     const fill=()=>{
+      items.forEach((item,index)=>{
+        if (!lost) {
+          const isNormal=checked(form,'normal-'+index);
+          const issueHost=form.querySelector(`[data-issue-fields="${index}"]`);
+          if (issueHost) issueHost.hidden=isNormal;
+        }
+      });
       returnInput(form,items,lost).forEach((values,index)=>{
         const host=form.querySelector(`[data-settlement="${index}"]`);
         const late=rentalLateQuote(getState(),items[index],Date.now());
@@ -564,6 +586,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       });
     };
     form.addEventListener('input',fill);
+    form.addEventListener('change',fill);
     form.onclick=event=>{
       const add=event.target.closest('[data-add-damage]');
       const remove=event.target.closest('[data-remove-damage]');
@@ -576,9 +599,14 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   function returnInput(form,items,lost) {
     return items.map((item,index)=>{
       const s='-'+index;
+      const isNormal=!lost&&checked(form,'normal'+s);
       return {id:item.id,at:value(form,'at'+s),lateDays:value(form,'lateDays'+s),lateNote:value(form,'lateNote'+s),
-        condition:value(form,'condition'+s),box:value(form,'box'+s),complete:checked(form,'complete'+s),
-        note:value(form,'note'+s),lostAmount:value(form,'lostAmount'+s),damage:lost?[]:
+        condition:isNormal?'available':value(form,'condition'+s),
+        box:isNormal?'ปกติ':value(form,'box'+s),
+        complete:isNormal,
+        note:isNormal?'':value(form,'note'+s),
+        lostAmount:value(form,'lostAmount'+s),
+        damage:(lost||isNormal)?[]:
           [...form.querySelectorAll('[data-return-line]')[index].querySelectorAll('[data-damage]')].map(line=>({
             name:line.querySelector('[name=damageName]').value,qty:line.querySelector('[name=damageQty]').value,
             amount:line.querySelector('[name=damageAmount]').value,reason:line.querySelector('[name=damageReason]').value
@@ -703,7 +731,21 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       if (action==='pickup') act((state,actor,now)=>preparePickup(state,id,actor,now),()=>orderDialog(id));
       if (action==='handover') formDialog('ยืนยันส่งมอบเกม','<p>ยืนยันว่าลูกค้าได้รับกล่องตามรายการแล้ว</p>','ยืนยันส่งมอบ',
         ()=>mutate((state,actor,now)=>handoverRental(state,id,actor,now)),()=>orderDialog(id));
-      if (action==='pay-order') openPayment({orderId:id,kind:'order',forPickup:true});
+      if (action==='pay-order') {
+        const currentOrder=orderFor(id);
+        if (currentOrder&&!currentOrder.reserved&&!currentOrder.handoverAt) {
+          const pending=currentOrder.items.filter(row=>!row.inspection?.ready||!row.inspection?.complete);
+          if (pending.length) {
+            act((state,actor,now)=>{
+              for (const row of pending) {
+                inspectBeforeRental(state,id,row.id,{condition:'ถ่ายรูปกล่องและเช็กอุปกรณ์เรียบร้อยแล้ว',complete:true,ready:true},actor,now);
+              }
+            },()=>openPayment({orderId:id,kind:'order',forPickup:true}));
+            return;
+          }
+        }
+        openPayment({orderId:id,kind:'order',forPickup:true});
+      }
       if (action==='advance') formDialog('รับยอดจองล่วงหน้า',cost('amount','ยอดรับเงิน',order.total-order.paid,true),'ไปหน้าชำระเงิน',
         form=>({orderId:id,kind:'order',amount:Math.round(number(value(form,'amount'))*100)}),openPayment,'');
       if (action==='extend'&&item) extendForm(order,item);
