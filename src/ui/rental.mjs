@@ -32,7 +32,7 @@ const field=(name,label,value='',attrs='')=>`<label class="field-label">${label}
 const check=(name,label,set=false)=>`<label class="rental-check"><input type="checkbox" name="${name}"${set?' checked':''}> ${label}</label>`;
 const select=(name,label,choices)=>`<label class="field-label">${label}<select name="${name}">${choices}</select></label>`;
 const cost=(name,label,value=null,required=false)=>field(name,label,value===null?'':value/100,`type="number" min="0" step="0.01" inputmode="decimal" ${required?'required':''}`);
-const note=(name,label,value='',required=false)=>field(name,label,value,`maxlength="240" ${required?'required':''}`);
+const note=(name,label,value='',required=false)=>field(name,label,value,`type="text" maxlength="240" ${required?'required':''}`);
 const local=(name,label,value)=>field(name,label,value,'type="datetime-local" required');
 const grid=fields=>`<div class="rental-fields">${fields}</div>`;
 const table=(columns,rows)=>`<div class="table-wrap rental-table" tabindex="0"><table><thead><tr>${columns.map(value=>`<th scope="col">${value}</th>`).join('')}</tr></thead>
@@ -434,8 +434,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     }
     if (item.status==='out') {
       if (item.extension?.active) return button('pay-extension','ชำระค่าต่ออายุ',key,'row-btn')+button('cancel-extension','ยกเลิกต่ออายุ',key,'row-btn');
-      return button('return','รับคืน',key,'row-btn')+button('extend','ต่ออายุ',key,'row-btn')+button('lost','แจ้งสูญหาย',key,'row-btn')+
-        button('message','ข้อความเตือน',key,'row-btn');
+      return button('return','รับคืน',key,'row-btn')+button('extend','ต่ออายุ',key,'row-btn')+button('lost','แจ้งสูญหาย',key,'row-btn');
     }
     if (!item.balance) return '';
     const request=records().refunds.find(ref=>ref.id===item.refundRequest);
@@ -520,20 +519,43 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
 
   function extendForm(order,item) {
     const quote=rentalLateQuote(getState(),item,Date.now());
-    formDialog('ต่ออายุ · '+html(item.copyId),
-      `<p>กำหนดเดิม ${time(item.due)} · ราคาเดิม ${money(item.rate)} / วัน${quote.elapsed?` · เกินแล้ว ${Math.floor(quote.elapsed/60000)} นาที`:''}</p>`+
+    const baseDue=Math.max(item.due,Date.now());
+    const form=formDialog('ต่ออายุ · '+html(item.copyId),
+      `<p style="margin:0;color:#475569;font-size:13.5px">กำหนดเดิม ${time(item.due)} · ราคาเดิม ${money(item.rate)} / วัน${quote.elapsed?` · เกินแล้ว ${Math.floor(quote.elapsed/60000)} นาที`:''}</p>`+
       grid(field('days','จำนวนวันที่เพิ่ม',1,'type="number" min="1" max="365" required')+
-        local('due','กำหนดคืนใหม่',stamp(Math.max(item.due,Date.now())+RENTAL_DAY)))+
-      note('note','เหตุผลเมื่อตั้งกำหนดคืนต่างจากจำนวนวัน'),'ตรวจสอบแล้วบันทึกยอดรอชำระ',
+        local('due','กำหนดคืนใหม่',stamp(baseDue+RENTAL_DAY)))+
+      '<div data-extend-reason-wrap hidden>'+note('note','เหตุผลที่กำหนดคืนไม่ตรงกับจำนวนวัน')+'</div>'+
+      '<div class="rental-quote" data-extend-quote aria-live="polite"></div>',
+      'บันทึกยอดต่ออายุ',
       form=>mutate((state,actor,now)=>proposeRentalExtension(state,order.id,item.id,Object.fromEntries(new FormData(form)),actor,now)),
       ()=>orderDialog(order.id));
+    const daysInput=form.elements.days;
+    const dueInput=form.elements.due;
+    const reasonWrap=form.querySelector('[data-extend-reason-wrap]');
+    const quoteHost=form.querySelector('[data-extend-quote]');
+    const refresh=()=>{
+      const days=Math.max(1,Number(daysInput.value)||1);
+      const expectedDue=stamp(item.due+days*RENTAL_DAY);
+      const matchesExpected=dueInput.value===expectedDue;
+      reasonWrap.hidden=matchesExpected;
+      const total=(item.rate||0)*days;
+      quoteHost.innerHTML=`ค่าต่ออายุเพิ่ม <strong>${money(total)}</strong> (${days} วัน)`;
+    };
+    daysInput.addEventListener('input',()=>{
+      const days=Math.max(1,Number(daysInput.value)||1);
+      dueInput.value=stamp(item.due+days*RENTAL_DAY);
+      refresh();
+    });
+    dueInput.addEventListener('input',refresh);
+    dueInput.value=stamp(item.due+RENTAL_DAY);
+    refresh();
   }
 
   function damageFields(index) {
     return `<div class="rental-damage-row" data-damage>
-      ${grid(field('damageName','อุปกรณ์ / ความเสียหาย','',`list="rental-damage-${index}"`)+
+      ${grid(field('damageName','อุปกรณ์ / ความเสียหาย','',`type="text" list="rental-damage-${index}"`)+
         field('damageQty','จำนวน',1,'type="number" min="1" step="1"')+
-        cost('damageAmount','ชดเชย (เว้นว่างเพื่อใช้ราคามาตรฐาน)')+note('damageReason','เหตุผล'))}
+        cost('damageAmount','ชดเชย (เว้นว่างใช้ราคามาตรฐาน)')+note('damageReason','เหตุผล'))}
       <button type="button" class="row-btn" data-remove-damage>เอารายการออก</button></div>`;
   }
 
@@ -550,14 +572,14 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ${showManualLate?grid(field('lateDays'+s,'จำนวนวันที่คิดค่าปรับ',0,'type="number" min="0" max="3650" required')+
         note('lateNote'+s,'เหตุผลสำหรับวันที่กำหนดเอง','ตรวจสอบเวลาคืนแล้ว',true)):
         `<input type="hidden" name="lateDays${s}" value="0"><input type="hidden" name="lateNote${s}" value="คืนตรงเวลา / ไม่เกินผ่อนผัน">`}
-      ${lost?cost('lostAmount'+s,'ชดเชยทั้งกล่อง',item.lost)+note('note'+s,'หมายเหตุ','',true):
+      ${lost?cost('lostAmount'+s,'ชดเชยทั้งกล่อง (บาท)',item.lost)+note('note'+s,'สาเหตุ / รายละเอียดที่สูญหาย','',true):
         check('normal'+s,'สภาพปกติ / อุปกรณ์ครบ',true)+
-        `<div data-issue-fields="${index}" hidden>
+        `<div class="rental-issue-box" data-issue-fields="${index}" hidden>
           ${grid(note('box'+s,'สภาพกล่องหลังคืน','')+select('condition'+s,'สถานะหลังคืน',
             options({inspection:'รอตรวจสอบ',maintenance:'ส่งซ่อม',unavailable:'ไม่พร้อม'})))}
           <datalist id="rental-damage-${index}">${Object.keys(item.standardDamage).map(label=>option(label,label)).join('')}</datalist>
-          <div data-damage-list>${damageFields(index)}</div>
-          <button type="button" class="row-btn" data-add-damage="${index}">+ เพิ่มค่าเสียหาย</button>
+          <div data-damage-list></div>
+          <button type="button" class="row-btn" data-add-damage="${index}" style="justify-self:start">+ เพิ่มรายการเสียหาย</button>
           ${note('note'+s,'หมายเหตุ','')}
         </div>`}
       <p class="rental-quote" data-settlement="${index}" aria-live="polite"></p></fieldset>`;
@@ -581,8 +603,12 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
         const duration=late.elapsed?('เกิน '+Math.floor(late.elapsed/60000)+' นาที · '):'';
         try {
           const quote=rentalReturnQuote(getState(),order.id,values.id,values,Date.now(),lost);
-          host.textContent=duration+`วันคิดค่าปรับ ${quote.days} · ยอดเรียกเก็บ ${money(quote.balance.total)} · คืนมัดจำ ${money(quote.balance.refundDue)} · รับเพิ่ม ${money(quote.balance.extraDue)}`;
-        } catch(error) { host.textContent=duration+error.message; }
+          host.classList.remove('warn');
+          host.textContent=duration+`ยอดเรียกเก็บ ${money(quote.balance.total)} · หักมัดจำ ${money(quote.balance.applied)} · คืนมัดจำ ${money(quote.balance.refundDue)} · ลูกค้าจ่ายเพิ่ม ${money(quote.balance.extraDue)}`;
+        } catch(error) {
+          host.classList.add('warn');
+          host.textContent=duration+error.message;
+        }
       });
     };
     form.addEventListener('input',fill);
