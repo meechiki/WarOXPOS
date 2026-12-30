@@ -177,6 +177,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
 
   function gamesView() {
     return `<div class="rental-heading"><h3>เกมที่ให้เช่า</h3><div class="rental-actions">
+      ${canConfigure(getRole())?button('bulk-games','จัดการเกม','','btn-primary'):''}
       <a class="btn-ghost" href="${guideLibraryUrl}" target="_blank" rel="noopener noreferrer">เปิดคลัง WAROX Guide</a>
       ${canConfigure(getRole())?button('sync-guide','ซิงก์จาก Guide')+button('settings','นโยบายและโปรโมชั่น'):''}</div></div>
       <div class="rental-scroll">${field('gameQuery','ค้นหาคลังเกม',filters.query,'type="search" autocomplete="off" data-game-filter placeholder="ชื่อเกม / Game ID / รหัสกล่อง / บาร์โค้ด"')}
@@ -241,6 +242,88 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ${table(['รหัสกล่อง','บาร์โค้ด','สถานะ','จัดการ'],records().copies.filter(copy=>copy.gameId===gameId).map(copy=>[
         html(copy.id),html(copy.barcode),status(copy.status),button('print-barcode','ฉลาก',copy.id,'row-btn')+' '+button('copy-edit','แก้ไข',copy.id,'row-btn')
       ]))}<div class="modal-actions">${close}</div>`);
+  }
+
+  function bulkGamesForm() {
+    const allGames=rentalCatalog(getState()).slice().sort((a,b)=>a.id.localeCompare(b.id));
+    const configured=records().configs;
+    const selected=new Set();
+    let q='';
+    const form=formDialog('จัดการเกม · ตั้งราคาหลายเกมพร้อมกัน',
+      field('bulkSearch','ค้นหาเกม','','type="search" autocomplete="off" placeholder="พิมพ์ชื่อเกมไทย / อังกฤษ / Game ID"')+
+      `<div class="rental-actions" style="justify-content:space-between">
+        <div class="rental-actions">
+          <button type="button" class="row-btn" data-bulk-pick="visible">เลือกทั้งหมดที่แสดง</button>
+          <button type="button" class="row-btn" data-bulk-pick="unset">เฉพาะยังไม่ตั้งราคา</button>
+          <button type="button" class="row-btn" data-bulk-pick="none">ล้างที่เลือก</button>
+        </div>
+        <strong data-bulk-count style="font-size:13px;color:var(--blue-dark)">เลือกแล้ว 0 เกม</strong>
+      </div>`+
+      '<div class="rental-bulk-list" data-bulk-list></div>'+
+      grid(cost('rate','ค่าเช่าต่อวัน (บาท)',null,true)+cost('deposit','เงินมัดจำ (บาท)',0,true)+
+        cost('late','ค่าปรับล่าช้าต่อวัน (บาท)')+cost('lost','ชดเชยเมื่อสูญหาย (บาท)'))+
+      check('enabled','เปิดให้เช่า (สร้างกล่องเกมให้อัตโนมัติหากยังไม่มี)',true),
+      'บันทึกให้เกมที่เลือกทั้งหมด',
+      form=>mutate((state,actor,now)=>{
+        if (!selected.size) throw new Error('กรุณาเลือกอย่างน้อย 1 เกม');
+        const rate=value(form,'rate');
+        const deposit=value(form,'deposit');
+        const late=value(form,'late');
+        const lost=value(form,'lost');
+        const enabled=checked(form,'enabled');
+        for (const gameId of selected) {
+          const prev=state.rental.configs[gameId];
+          configureRentalGame(state,gameId,{
+            rate,deposit,late:late===''?(prev?.late==null?'':prev.late/100):late,
+            lost:lost===''?(prev?.lost==null?'':prev.lost/100):lost,
+            components:prev?.components||'',enabled,reason:'ตั้งราคาหลายเกมพร้อมกัน'
+          },actor,now);
+          if (enabled && !state.rental.copies.some(copy=>copy.gameId===gameId)) {
+            saveRentalCopy(state,{gameId,status:'available'},actor,now);
+          }
+        }
+        return selected.size;
+      }),
+      count=>showToast(`ตั้งราคาและบันทึกแล้ว ${count} เกม`),'');
+
+    const listEl=form.querySelector('[data-bulk-list]');
+    const countEl=form.querySelector('[data-bulk-count]');
+    const visibleGames=()=>allGames.filter(g=>{
+      if (!q) return true;
+      return [g.id,g.name,g.thaiName].some(v=>searchText(v||'').includes(q));
+    });
+    const renderList=()=>{
+      const shown=visibleGames();
+      countEl.textContent=`เลือกแล้ว ${selected.size} เกม`;
+      listEl.innerHTML=shown.length?shown.map(g=>{
+        const cfg=configured[g.id];
+        const rateText=cfg?.rate==null?'ยังไม่ตั้งราคา':money(cfg.rate)+'/วัน';
+        return `<div class="rental-bulk-item">
+          <label><input type="checkbox" data-bulk-game="${html(g.id)}"${selected.has(g.id)?' checked':''}>
+            <strong>${html(g.name)}</strong></label>
+          <small>${html(g.id)} · ${rateText}</small>
+        </div>`;
+      }).join(''):'<p style="margin:10px;text-align:center;color:var(--muted);font-size:13px">ไม่พบเกมที่ค้นหา</p>';
+    };
+    form.elements.bulkSearch.addEventListener('input',event=>{
+      q=searchText(event.target.value);
+      renderList();
+    });
+    listEl.addEventListener('change',event=>{
+      const id=event.target.dataset.bulkGame;
+      if (!id) return;
+      if (event.target.checked) selected.add(id); else selected.delete(id);
+      countEl.textContent=`เลือกแล้ว ${selected.size} เกม`;
+    });
+    form.addEventListener('click',event=>{
+      const pick=event.target.closest('[data-bulk-pick]')?.dataset.bulkPick;
+      if (!pick) return;
+      if (pick==='visible') visibleGames().forEach(g=>selected.add(g.id));
+      if (pick==='unset') visibleGames().filter(g=>configured[g.id]?.rate==null).forEach(g=>selected.add(g.id));
+      if (pick==='none') selected.clear();
+      renderList();
+    });
+    renderList();
   }
 
   function gameForm(gameId) {
@@ -768,6 +851,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
         tab=['ready','inspection','damaged'].includes(id)?'games':'active';render();
       }
       if (action==='create'||action==='reserve') rentalForm(action==='reserve');
+      if (action==='bulk-games'&&canConfigure(getRole())) bulkGamesForm();
       if (action==='game') gameDialog(id);
       if (action==='configure') gameForm(id);
       if (action==='copy-new') copyForm(id);
