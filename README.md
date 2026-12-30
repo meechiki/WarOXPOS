@@ -64,7 +64,7 @@ History supports CSV, Excel, and print-to-PDF, and closed rounds have a summary 
 
 ## Game rental 06B
 
-Open **เช่าบอร์ดเกม** under **สมาชิก**. The catalog is a snapshot of the 204 entries exposed in the public WAROX Guide library at https://warox-guide.web.app/?view=library. POS uses the existing game IDs, links back to the source library, and can import catalog updates from CSV/XLSX. The Guide is read-only from POS. Configure the rental fee and register each physical copy before booking it. The table module has no copy-level checkout, so verify availability at handover.
+Open **เช่าบอร์ดเกม**. The bundled catalog lists the 236 games in the public WAROX Guide library at https://warox-guide.web.app/?view=library as of December 30, 2026. An owner can select **ซิงก์จาก Guide** to refresh the list from the same public catalog. Sync uses the existing game IDs and keeps local rental settings and boxes. CSV/XLSX imports are also supported. Configure the rental fee and register each physical copy before booking it. The table module has no copy-level checkout, so verify availability at handover.
 
 Use reservations for advance amounts and rental orders for pick-up. The existing payment screen accepts cash, bank transfer, or split payment after opening the cash day. Confirm the copy and inspect its condition before handover. Rental copies have their own inventory statuses. Return selected boxes, compare condition, then collect extra charges or request approval and record the actual deposit refund.
 

@@ -5,7 +5,7 @@ import {
   saveRentalPromotion, saveRentalSettings, rentalConflict, changeReservedCopy, rentalPaymentQuote, recordRentalPayment,
   inspectBeforeRental, handoverRental, rentalStatus, proposeRentalExtension, rentalLateQuote, rentalReturnQuote, returnRentalItems,
   requestRentalRefund, decideRentalRefund, completeRentalRefund, rentalMetrics, rentalReports, cancelRentalOrder, recognizePendingRental,
-  importRentalCatalog, reportRentalNoShow
+  importRentalCatalog, reportRentalNoShow, syncRentalGuide
 } from '../src/domain/rental.mjs';
 import { initializeCashClosing, countOpening, confirmOpening, startClosing, countClosing, finishClosing } from '../src/domain/cash-closing.mjs';
 import { initializeFinance, financeBalances, financeSummary } from '../src/domain/finance.mjs';
@@ -50,8 +50,10 @@ const ledger=(state,key)=>financeBalances(state,today,'owner').find(row=>row.id=
 
 test('Guide IDs and multiple copies remain stable, staff can audit rates, and zero deposit is explicit',()=>{
   const state=make();
-  assert.equal(rentalCatalog(state).length,204);
+  assert.equal(rentalCatalog(state).length,236);
   assert.equal(rentalMaster(state,'BG001').name,'28 DAYS');
+  assert.ok(rentalCatalog(state).some(game=>game.id==='BG215'));
+  assert.ok(!rentalCatalog(state).some(game=>game.id==='BG024'));
   const [first,second]=copies(state,{deposit:0});
   assert.notEqual(first.id,second.id);
   assert.equal(findRentalCopy(state,'00012004'),second);
@@ -66,6 +68,19 @@ test('Guide IDs and multiple copies remain stable, staff can audit rates, and ze
   assert.equal(last.after.deposit,0);
   assert.equal(last.after.components,'การ์ด 40 ใบ\nลูกเต๋า 2 ลูก');
   assert.deepEqual(last.after.damage,{'การ์ด':3000});
+});
+
+test('Guide sync updates the listed games while keeping box settings and lookup for hidden games',()=>{
+  const state=make();
+  const [first]=copies(state);
+  const updates=[{id:'BG001',name:'28 DAYS',listed:false},{id:'BG250',name:'เกมใหม่',listed:true}];
+  assert.throws(()=>syncRentalGuide(state,updates,'staff',now),/ไม่มีสิทธิ์/);
+  assert.equal(syncRentalGuide(state,updates,'owner',now),1);
+  assert.ok(!rentalCatalog(state).some(game=>game.id==='BG001'));
+  assert.ok(rentalCatalog(state).some(game=>game.id==='BG250'));
+  assert.equal(rentalMaster(state,'BG001').name,'28 DAYS');
+  assert.equal(findRentalCopy(state,first.barcode),first);
+  assert.equal(state.rental.configs.BG001.rate,10000);
 });
 
 test('price, member data, individual return dates and promotion are snapshotted',()=>{

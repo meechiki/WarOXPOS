@@ -1,4 +1,4 @@
-// Public WAROX Guide library snapshot, 2026-12-30. Columns: Game ID, name, Thai name, category, public cover URL.
+// WAROX Guide catalog, 2026-12-30. Columns: ID, name, Thai name, category, cover, listed (defaults to true).
 export const guideLibraryUrl = "https://warox-guide.web.app/?view=library";
 export const guideGames = [
   ["BG001", "28 DAYS", "28 วัน ศึกชิงเจ้าแห่งแร่", "กลยุทธ์", ""],
@@ -8,11 +8,11 @@ export const guideGames = [
   ["BG005", "คำต้องห้าม", "คำต้องห้าม", "ปาร์ตี้", ""],
   ["BG006", "คำต้องห้ามหมวดปาร์ตี้ 18+", "คำต้องห้าม หมวดปาร์ตี้ 18+", "ปาร์ตี้", ""],
   ["BG007", "ผีถ้วยแก้ว", "ผีถ้วยแก้ว", "จับโกหก", ""],
-  ["BG008", "มอนเตอร์อีทเตอร์", "มอนสเตอร์อีทเตอร์: สูตรลับตำรับดันเจียน", "กลยุทธ์", ""],
+  ["BG008", "Monster Eater : Dungeon Meshi มอนสเตอร์อีทเตอร์: สูตรลับตำรับดันเจียน", "", "กลยุทธ์", ""],
   ["BG009", "วัตถุปิ้งย่าง BARBECUBES", "วัตถุปิ้งย่าง บาร์บีคิวบ์", "ปาร์ตี้", ""],
   ["BG010", "วัตถุไวไฟ TINDERBLOX", "วัตถุไวไฟ ทินเดอร์บล็อกซ์", "ปาร์ตี้", ""],
   ["BG011", "วัตถุไวไฟ TINDERBLOX (กลางคืน)", "วัตถุไวไฟ ทินเดอร์บล็อกซ์ (กลางคืน)", "ปาร์ตี้", ""],
-  ["BG012", "สปิริต แด๊ก!", "สปิริต แด๊ก!", "ปาร์ตี้", ""],
+  ["BG012", "SPIRIT DAK! สปิริต แด๊ก!", "", "ปาร์ตี้", ""],
   ["BG013", "ABRACA...WHAT? คาถา...อะไรนะ?", "คาถา...อะไรนะ?", "ปาร์ตี้", ""],
   ["BG014", "AI SPACE PUZZLE AI ไขปริศนา อวกาศ", "AI ไขปริศนา อวกาศ", "ร่วมมือ", ""],
   ["BG015", "AMON AMARTH : the great heathen army", "อะมอน อมาร์ธ: เดอะ เกรต ฮีเธน อาร์มี", "กลยุทธ์", ""],
@@ -21,10 +21,10 @@ export const guideGames = [
   ["BG018", "ARK NOVA: MARINE WORLD นาวาสรรพสัตว์ อาณาจักรใต้สมุทร", "นาวาสรรพสัตว์: อาณาจักรใต้สมุทร", "กลยุทธ์", ""],
   ["BG019", "AVALON", "อวาลอน", "จับโกหก", ""],
   ["BG020", "AZUL อาซูล", "อาซูล", "กลยุทธ์", ""],
-  ["BG021", "BANG! THE DICE GAME", "แบง! เดอะ ไดซ์ เกม", "จับโกหก", ""],
+  ["BG021", "BANG! THE DICE GAME", "แบง! เดอะ ไดซ์ เกม", "ปาร์ตี้", ""],
   ["BG022", "BEE GATHERING PEARLS", "ผึ้งน้อยเก็บไข่มุก", "ปาร์ตี้", ""],
   ["BG023", "Betakkuma's FART & FURIUOS ตดทะลุนรก", "เบตาคุมะ ตดทะลุนรก", "ปาร์ตี้", ""],
-  ["BG024", "BIG GAME BINGO", "บิ๊กเกม บิงโก", "ปาร์ตี้", ""],
+  ["BG024", "BIG GAME BINGO", "บิ๊กเกม บิงโก", "ปาร์ตี้", "", false],
   ["BG025", "BLACK STORIES เรื่องสยองสองบรรทัด ปฐมบท", "เรื่องสยองสองบรรทัด ปฐมบท", "ปาร์ตี้", ""],
   ["BG026", "BLACK STORIES EPIC FAIL เรื่องสยองสองบรรทัด ภาค สุดพัง", "เรื่องสยองสองบรรทัด ภาค สุดพัง", "ปาร์ตี้", ""],
   ["BG027", "BOMB BUSTER บอมบ์ บัสเตอร์", "บอมบ์ บัสเตอร์", "ร่วมมือ", ""],
@@ -41,12 +41,12 @@ export const guideGames = [
   ["BG038", "CASCADIA คาสคาเดีย", "คาสคาเดีย", "กลยุทธ์", "https://warox-guide.web.app/images/game-covers/BG038.webp"],
   ["BG039", "CASH 'n GUNS อย่าซ่ากับปืน", "อย่าซ่ากับปืน", "ปาร์ตี้", ""],
   ["BG040", "CATAN คาทาน", "คาทาน", "กลยุทธ์", ""],
-  ["BG041", "CATAN EXTENSION คาทาน ส่วนเสริม", "คาทาน ส่วนเสริม 5–6 คน", "กลยุทธ์", ""],
+  ["BG041", "CATAN EXTENSION คาทาน ส่วนเสริม 5-6 Player", "คาทาน ส่วนเสริม 5–6 คน", "กลยุทธ์", ""],
   ["BG042", "CATAN JUNIOR คาทาน จูเนียร์", "คาทาน จูเนียร์", "กลยุทธ์", "https://warox-guide.web.app/images/game-covers/BG042.webp"],
   ["BG043", "CAT IN THE BOX เหมียวอินเดอะบ๊อกซ์", "เหมียวอินเดอะบ๊อกซ์", "กลยุทธ์", ""],
   ["BG044", "CAT LADY คุณนายแมวเหมียว", "คุณนายแมวเหมียว", "กลยุทธ์", ""],
-  ["BG045", "CATLOSSEUM ศึกประชันพลังเหมียวง่าว", "ศึกประชันพลังเหมียวหง่าว", "กลยุทธ์", ""],
-  ["BG046", "Cats Catch Mice", "แคท แคทช์ ไมซ์", "ปาร์ตี้", ""],
+  ["BG045", "CATLOSSEUM ศึกประชันพลังเหมียวง่าว", "ศึกประชันพลังเหมียวหง่าว", "กลยุทธ์", "", false],
+  ["BG046", "Cats Catch Mice", "แคท แคทช์ ไมซ์", "ปาร์ตี้", "", false],
   ["BG047", "CELESTIA เซเลสเทีย", "เซเลสเทีย", "ปาร์ตี้", ""],
   ["BG048", "CHEESE THIEF ชีสหนูอยู่ไหน", "ชีสหนูอยู่ไหน", "จับโกหก", ""],
   ["BG049", "CHOMP ไดโนงั่ม", "ไดโนงั่ม", "กลยุทธ์", ""],
@@ -68,7 +68,7 @@ export const guideGames = [
   ["BG065", "DEEP DIVE เพนกวินจอม ดำดิ่ง", "เพนกวินจอมดำดิ่ง", "ปาร์ตี้", "https://warox-guide.web.app/images/game-covers/BG065.webp"],
   ["BG066", "de ja vu?! เดจาวู", "เดจาวู", "ปาร์ตี้", ""],
   ["BG067", "DEKALKO ดีคาลโก้", "ดีคาลโก้", "ปาร์ตี้", ""],
-  ["BG068", "Detective Party", "ดีเทคทีฟ ปาร์ตี้", "ปาร์ตี้", ""],
+  ["BG068", "Detective Party", "ดีเทคทีฟ ปาร์ตี้", "ปาร์ตี้", "", false],
   ["BG069", "DICE AGE: THE HUNT นักล่ายุคหิน", "นักล่ายุคหิน", "กลยุทธ์", ""],
   ["BG070", "DiXit", "ดิกซิท", "ปาร์ตี้", ""],
   ["BG071", "DiXit Quest", "ดิกซิท เควสต์", "ปาร์ตี้", "https://warox-guide.web.app/images/game-covers/BG071.webp"],
@@ -117,25 +117,25 @@ export const guideGames = [
   ["BG114", "MANSION OF MADNESS BEYOND the THRESHOLD คฤหาสน์วิปลาส ภาคเสริม ไขประตูสู่วิวรณ์", "คฤหาสน์วิปลาส ภาคเสริม ไขประตูสู่วิวรณ์", "ร่วมมือ", ""],
   ["BG115", "MANSION OF MADNESS SANCTUM of TWILIGHT คฤหาสน์วิปลาส ภาคเสริม วิหารแห่งสนธยา", "คฤหาสน์วิปลาส ภาคเสริม วิหารแห่งสนธยา", "ร่วมมือ", ""],
   ["BG116", "MANSION OF MADNESS STREETS of ARKHAM คฤหาสน์วิปลาส ภาคเสริม ถนนลี้ลับแห่งอาร์คัม", "คฤหาสน์วิปลาส ภาคเสริม ถนนลี้ลับแห่งอาร์คัม", "ร่วมมือ", ""],
-  ["BG117", "MARIPOSAS ผีเสื้อจักรพรรดิ", "ผีเสื้อจักรพรรดิ", "กลยุทธ์", "https://warox-guide.web.app/images/game-covers/BG117.webp"],
-  ["BG118", "MARRAKECH มาร์ราเกช", "มาร์ราเกช", "กลยุทธ์", ""],
-  ["BG119", "MARVEL UNITED มาร์เวล ยูไนเต็ด", "มาร์เวล ยูไนเต็ด", "ร่วมมือ", ""],
-  ["BG120", "MAUI เมาวี", "เมาวี", "กลยุทธ์", ""],
-  ["BG121", "MONKEY PALACE วิหารแห่งวานร", "วิหารแห่งวานร", "กลยุทธ์", ""],
+  ["BG117", "MARIPOSAS ผีเสื้อจักรพรรดิ", "", "", "https://warox-guide.web.app/images/game-covers/BG117.webp"],
+  ["BG118", "MARRAKECH มาร์ราเกช", "", "", ""],
+  ["BG119", "MARVEL UNITED มาร์เวล ยูไนเต็ด", "", "", ""],
+  ["BG120", "MAUI เมาวี", "", "", ""],
+  ["BG121", "MONKEY PALACE วิหารแห่งวานร", "", "", ""],
   ["BG122", "MONOLYTH ศิลาพยากรณ์", "", "", ""],
-  ["BG123", "MOUNTAIN GOATS เขาม้วนป่วนภูผา", "เขาม้วนป่วนภูผา", "กลยุทธ์", ""],
+  ["BG123", "MOUTAIN GOATS เขาม้วนป่วนภูภา", "", "", ""],
   ["BG124", "MURDLE เกมใครฆ่า", "", "", ""],
-  ["BG125", "MYCELIA เกมกลยุทธ์เพาะเห็ด", "ไมซีเลีย", "กลยุทธ์", ""],
-  ["BG126", "NEKOJIMA เนโกะชิม่า", "เนโกะชิม่า", "ปาร์ตี้", ""],
+  ["BG125", "MY CELIA เกมกลยุทธ์ เพาะเห็ด", "", "", ""],
+  ["BG126", "NEKOJIMA เนโกะชิม่า", "", "", ""],
   ["BG127", "NEMESIS เนเมซิส", "", "", ""],
-  ["BG128", "NOCTURNE ราตรีต้องมนตร์", "ราตรีต้องมนตร์", "กลยุทธ์", ""],
-  ["BG129", "NUCLEUM นิวเคลียม", "นิวเคลียม", "กลยุทธ์", ""],
-  ["BG130", "NYAKUZA เหมียวซ่า ค้าซีฟูด", "เหมียวซ่า ค้าซีฟูด", "กลยุทธ์", ""],
-  ["BG131", "ORDER", "", "", ""],
-  ["BG132", "ORIFLAMME ออริเฟลม", "ออริเฟลม", "กลยุทธ์", ""],
-  ["BG133", "PANDEMIC โรคระบาด", "แพนเดมิก", "ร่วมมือ", "https://warox-guide.web.app/images/game-covers/BG133.webp"],
-  ["BG134", "PARANORMAL DETECTIVES นักสืบวิญญาณ", "นักสืบวิญญาณ", "ปาร์ตี้", ""],
-  ["BG135", "PATCHWORK เย็บปักถักร้อย", "เย็บปักถักร้อย", "กลยุทธ์", ""],
+  ["BG128", "NOCTURNE ราตรีต้องมนตร์", "", "", ""],
+  ["BG129", "NUCLEUM นิวเคลียม", "", "", ""],
+  ["BG130", "NYAKUZA เหมียวซ่า ค้าซีฟูด", "", "", ""],
+  ["BG131", "World Order", "", "", "", false],
+  ["BG132", "ORIFLAMME ออริเฟลม", "", "", ""],
+  ["BG133", "PANDEMIC โรคระบาด", "", "ร่วมมือ", "https://warox-guide.web.app/images/game-covers/BG133.webp"],
+  ["BG134", "PARANORMAL DETECTIVES นักสืบวิญญาณ", "", "", ""],
+  ["BG135", "PATCHWORK เย็บปักถักร้อย", "", "กลยุทธ์", ""],
   ["BG136", "PENGUIN PARTY", "", "", ""],
   ["BG137", "Pick-a-Dog", "", "", ""],
   ["BG138", "POLICE & THIEF", "", "", ""],
@@ -155,7 +155,7 @@ export const guideGames = [
   ["BG152", "SHADOW HOUSE MASQUERADE ใครฆ่า เคานต์? คฤหาสน์เงา", "", "", ""],
   ["BG153", "SHERIFF OF NOTHINGHAM ผู้ตรวจการแห่งน็อตติงแฮม", "", "", ""],
   ["BG154", "SIDE EFFECTS", "", "", ""],
-  ["BG155", "SKULL COWBOYS", "", "", ""],
+  ["BG155", "SKULL", "", "", ""],
   ["BG156", "SKULLS OF SEDLEC กะโหลกแห่งเซ็ดเล็คซ์ TH", "", "", ""],
   ["BG157", "SLOT MACHINE", "", "", ""],
   ["BG158", "SORCERER", "", "", ""],
@@ -170,7 +170,7 @@ export const guideGames = [
   ["BG167", "SURVIVE THE ISLAND หลบหนีข้ามมหาสมุทร", "", "", ""],
   ["BG168", "SUSHI GO PARTY!", "", "ปาร์ตี้", ""],
   ["BG169", "Tanpan นักสืบกางเกงใน", "", "", ""],
-  ["BG170", "TEAM 3", "", "", ""],
+  ["BG170", "TEAM 3 ม่วง", "", "", ""],
   ["BG171", "TEXAS HOLD IT", "", "", ""],
   ["BG172", "THE BLOODY INN", "", "", ""],
   ["BG173", "THE MIND", "", "ร่วมมือ", ""],
@@ -204,5 +204,73 @@ export const guideGames = [
   ["BG201", "YOGI โยคี", "", "", ""],
   ["BG202", "ZOMBICIDE 2nd edition ซอมบี้ไซด์", "", "", ""],
   ["BG203", "ZOMBICIDE: FORT HENDRIX", "", "", ""],
-  ["BG204", "ZOMBIE KITTENS", "", "", ""],
+  ["BG204", "EXPLODING ZOMBIE KITTENS", "", "", ""],
+  ["BG205", "ZOMBICIDE 2nd Complete Upgrade Kit ซอมบี้ไซด์", "", "ปาร์ตี้", ""],
+  ["BG206", "วัตถุปิ้งเดินป่า TIC TAC TREK", "", "ปาร์ตี้", ""],
+  ["BG207", "วัตถุรูปเล่ม BOOKSHELF", "", "ปาร์ตี้", ""],
+  ["BG208", "HOT STREAK เกมแข่งมาสคอตปาร์ตี้สนุก ฮา และลุ้นเดิมพัน", "", "ปาร์ตี้", ""],
+  ["BG209", "Lover Letter", "", "ปาร์ตี้", ""],
+  ["BG210", "TACO CAT GOAT CHEESE PIZZA ทาโก้ แมว แพะ ชีส พิซซ่า", "", "ปาร์ตี้", ""],
+  ["BG211", "Tapple แท็ปเปิล", "", "ปาร์ตี้", ""],
+  ["BG212", "Excalibur", "", "ปาร์ตี้", ""],
+  ["BG213", "Feed The Kraken คนคลั่งสังเวยคลื่น", "", "ปาร์ตี้", ""],
+  ["BG214", "ITCHY FEET ชิพจรลงเท้า : เกมแห่งการเดินทาง", "", "ปาร์ตี้", ""],
+  ["BG215", "6 nimmt! อุ๊ยตาย ควายหก", "", "ปาร์ตี้", ""],
+  ["BG216", "Gossip Goose ห่านเอ๊ย!", "", "ปาร์ตี้", ""],
+  ["BG217", "การ์ดซ่า ท้า กราวิตี้ มินิ", "", "ปาร์ตี้", ""],
+  ["BG218", "MODERN ART โมเดิร์น อาร์ต ยอดนักประมูล", "", "ปาร์ตี้", ""],
+  ["BG219", "VIKING SEE-SAW กระดานไม้ไวกิ้ง", "", "ปาร์ตี้", ""],
+  ["BG220", "BLACK STORIES ขนหัวลุก!", "", "ปาร์ตี้", ""],
+  ["BG221", "DIRTY WORK เหลี่ยมสัตว์", "", "ปาร์ตี้", ""],
+  ["BG222", "LITTLE DOT GARDEN", "", "ปาร์ตี้", ""],
+  ["BG223", "PERUDO โคตรเกมลูกเต๋าของเหล่าโจรสลัด เกมเต๋าเขย่าขุนทรัพย์", "", "ปาร์ตี้", ""],
+  ["BG224", "TEAM 3 เขียว", "", "ปาร์ตี้", ""],
+  ["BG225", "QUEST MASTER NEW ERA", "", "ปาร์ตี้", ""],
+  ["BG226", "Betakkuma’s 2 FART 2 FURIOUS ตดคูณ 2 แรงท้านรก", "", "ปาร์ตี้", ""],
+  ["BG227", "INORI อิโนริ", "", "", ""],
+  ["BG228", "I Know You Don't? ใครไม่รู้?", "", "", ""],
+  ["BG229", "Inherit คุณยายวรนาฎ", "", "", ""],
+  ["BG230", "HOTEL MURDER ปริศนาโรงแรมมรณะ", "", "", ""],
+  ["BG231", "Kushi Express คูชิจานด่วน", "", "", ""],
+  ["BG232", "Superstore 3000 ซูเปอร์สโตร์ 3000", "", "", ""],
+  ["BG233", "Power Hungry Pets ศึกป่วนก๊วนต้าวเหมียว", "", "", ""],
+  ["BG234", "JISOGI : Anime Studio Tycoon จิโซกิ เดอะบอร์ดเกม", "", "", ""],
+  ["BG235", "Gambler x Gamble!! ภารกิจปิดคาสิโน!!", "", "ปาร์ตี้", ""],
+  ["BG236", "Ramen Extreme ราเมนสุดขีด!", "", "", ""],
+  ["BG237", "Forest ฟอเรสต์", "", "", ""],
+  ["BG238", "Castle Combo คอมโบคนปราสาท", "", "", ""],
+  ["BG239", "Emblems ศึกชิงบัลลังก์", "", "", ""],
+  ["BG240", "Mansion of Madness Expansion Horrific Journeys  คฤหาสน์วิปลาส ภาคเสริม เส้นทางมรณะ", "", "กลยุทธ์", ""],
+  ["BG241", "GET BIT! ฉลามงับ", "", "", ""],
+  ["BG242", "Boss Fighters QR สยบบอสอัจฉริยะด้วยระบบ Scan & Play!", "", "", "", false],
 ];
+
+export async function fetchGuideGames() {
+  const url=new URL('https://firestore.googleapis.com/v1/projects/warox-guide/databases/(default)/documents/games');
+  url.searchParams.set('pageSize','300');
+  for (const field of ['id','name','thaiName','type','hidden','deletedAt','inStore']) {
+    url.searchParams.append('mask.fieldPaths',field);
+  }
+  const games=[];
+  const tokens=new Set();
+  const signal=AbortSignal.timeout(15000);
+  let pageToken;
+  do {
+    if (pageToken) url.searchParams.set('pageToken',pageToken);
+    const response=await fetch(url,{signal});
+    if (!response.ok) throw new Error('เปิดคลัง WAROX Guide ไม่สำเร็จ');
+    const page=await response.json();
+    for (const {name,fields} of page.documents||[]) {
+      const id=fields?.id?.stringValue;
+      const title=fields?.name?.stringValue?.trim();
+      if (!id || !/^BG\d+$/.test(id) || id!==name.split('/').at(-1) || !title) continue;
+      games.push({id,name:title,thaiName:fields.thaiName?.stringValue||'',category:fields.type?.stringValue||'',
+        listed:!fields.hidden?.booleanValue && !fields.deletedAt?.stringValue && !fields.deletedAt?.timestampValue && fields.inStore?.booleanValue!==false});
+    }
+    pageToken=page.nextPageToken;
+    if (tokens.has(pageToken)) throw new Error('ได้รับข้อมูลคลังเกมไม่ครบ');
+    tokens.add(pageToken);
+  } while (pageToken);
+  if (!games.length) throw new Error('ไม่พบรายชื่อเกมจาก WAROX Guide');
+  return games;
+}

@@ -1,8 +1,8 @@
 import { normalizePhone, shopDateTime } from '../domain/membership.mjs';
 import { canApproveFinance, canViewFinance } from '../domain/finance.mjs';
-import { guideLibraryUrl } from '../domain/rental-catalog.mjs';
+import { fetchGuideGames, guideLibraryUrl } from '../domain/rental-catalog.mjs';
 import {
-  RENTAL_DAY, rentalDateTime, rentalCatalog, rentalMaster, importRentalCatalog, configureRentalGame, saveRentalCopy,
+  RENTAL_DAY, rentalDateTime, rentalCatalog, rentalMaster, importRentalCatalog, syncRentalGuide, configureRentalGame, saveRentalCopy,
   findRentalCopy, rentalConflict, quoteRental, createRentalOrder, rentalStatus, rentalHistory, rentalMetrics, rentalLateQuote, rentalReturnQuote,
   preparePickup, changeReservedCopy, inspectBeforeRental, handoverRental, proposeRentalExtension, cancelRentalExtension, returnRentalItems,
   requestRentalRefund, decideRentalRefund, completeRentalRefund, cancelRentalOrder, saveRentalSettings, saveRentalPromotion,
@@ -57,6 +57,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   let filters={query:'',status:'',from:'',to:''};
   let mode='';
   let page=0;
+  let syncingGuide=false;
 
   function render() {
     const {available,rented,reservations,dueToday,overdue,inspection,damaged}=rentalMetrics(getState(),Date.now());
@@ -177,9 +178,28 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   function gamesView() {
     return `<div class="rental-heading"><h3>เกมที่ให้เช่า</h3><div class="rental-actions">
       <a class="btn-ghost" href="${guideLibraryUrl}" target="_blank" rel="noopener noreferrer">เปิดคลัง WAROX Guide</a>
-      ${canConfigure(getRole())?button('import','นำเข้าเกม')+button('settings','นโยบายและโปรโมชั่น'):''}</div></div>
+      ${canConfigure(getRole())?button('sync-guide','ซิงก์จาก Guide')+button('import','นำเข้าเกม')+button('settings','นโยบายและโปรโมชั่น'):''}</div></div>
       <div class="rental-scroll">${field('gameQuery','ค้นหาคลังเกม',filters.query,'type="search" autocomplete="off" data-game-filter placeholder="ชื่อเกม / Game ID / รหัสกล่อง / บาร์โค้ด"')}
       <div id="rental-game-rows"></div></div>`;
+  }
+
+  async function syncGuide(control) {
+    if (syncingGuide) return;
+    syncingGuide=true;
+    control.disabled=true;
+    control.textContent='กำลังซิงก์…';
+    try {
+      const games=await fetchGuideGames();
+      const count=await mutate((state,actor,at)=>syncRentalGuide(state,games,actor,at));
+      if (tab==='games') renderPanel();
+      showToast('ซิงก์ WAROX Guide แล้ว '+count+' เกมในร้าน');
+    } catch (error) {
+      showToast(error.name==='TypeError'||error.name==='TimeoutError' ? 'ติดต่อ WAROX Guide ไม่สำเร็จ ลองซิงก์ใหม่ได้' : error.message);
+    } finally {
+      syncingGuide=false;
+      control.disabled=false;
+      control.textContent='ซิงก์จาก Guide';
+    }
   }
 
   function renderGamesRows() {
@@ -726,6 +746,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       }
       if (action==='copy-message') navigator.clipboard.writeText(modal.querySelector('[data-rental-message]').value)
         .then(()=>showToast('คัดลอกแล้ว')).catch(()=>showToast('คัดลอกไม่ได้ กรุณาเลือกข้อความแล้วคัดลอก'));
+      if (action==='sync-guide'&&canConfigure(getRole())) syncGuide(control);
       if (action==='import'&&canConfigure(getRole())) importGames();
       if (action==='settings'&&canConfigure(getRole())) settingsForm();
       if (action==='promotion'&&canConfigure(getRole())) promotionForm(id);

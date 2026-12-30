@@ -29,7 +29,7 @@ const integer = (value,label,min=0,max=3650) => {
   return n;
 };
 const overlap = (a,b,c,d) => a<d && c<b;
-const master = new Map(guideGames.map(([id,name,thaiName,category,cover])=>[id,{id,name,thaiName,category,cover}]));
+const master = new Map(guideGames.map(([id,name,thaiName,category,cover,listed=true])=>[id,{id,name,thaiName,category,cover,listed}]));
 const journalLabels = {
   rentalFee:'ค่าเช่าเกม', rentalDeposit:'เงินมัดจำเกม', rentalAdvance:'เงินจองล่วงหน้า',
   rentalExtension:'ค่าเช่าเพิ่มเติม', rentalLate:'ค่าปรับล่าช้า', rentalDamage:'ค่าชดเชยความเสียหาย',
@@ -62,11 +62,24 @@ function audit(state, action, ref, before, after, reason, actor, at) {
 }
 
 export function rentalMaster(state, gameId) {
-  return Object.hasOwn(state.rental.catalog,gameId)?state.rental.catalog[gameId]:master.get(gameId);
+  if (Object.hasOwn(state.rental.catalog,gameId)) return state.rental.catalog[gameId];
+  const guide=state.rental.guideCatalog;
+  return guide && Object.hasOwn(guide,gameId) ? guide[gameId] : master.get(gameId);
 }
 
 export function rentalCatalog(state) {
-  return [...new Map([...master,...Object.entries(state.rental.catalog)]).values()];
+  const guide=new Map([...master,...Object.entries(state.rental.guideCatalog||{})]);
+  const catalog=new Map([...guide,...Object.entries(state.rental.catalog)]);
+  return [...catalog.values()].filter(game=>guide.get(game.id)?.listed!==false);
+}
+
+export function syncRentalGuide(state, games, actor, now) {
+  requireSettings(actor);
+  const catalog=Object.fromEntries(games.map(game=>[game.id,{...game,cover:master.get(game.id)?.cover||''}]));
+  const count=games.filter(game=>game.listed).length;
+  state.rental.guideCatalog=catalog;
+  audit(state,'ซิงก์คลัง WAROX Guide','WAROX Guide',null,{count},'',actor,now);
+  return count;
 }
 
 export function importRentalCatalog(state, rows, actor, now) {
