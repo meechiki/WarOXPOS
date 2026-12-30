@@ -2460,14 +2460,31 @@ td {
         </div>
 
         <section id="set-panel-system" class="card settings-panel" hidden>
-          <h2>สำรองและกู้คืนข้อมูล (JSON)</h2>
-          <p>บันทึกข้อมูลทั้งระบบเป็นไฟล์สำรอง หรือกู้คืนข้อมูลเมื่อเปลี่ยนเครื่อง (ใช้ระหว่างรอเชื่อม Firebase)</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
-            <button type="button" class="btn-primary" id="settings-export-json">สำรองข้อมูล (Export JSON)</button>
-            <label class="btn-ghost" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">
-              กู้คืนข้อมูล (Import JSON)
-              <input type="file" id="settings-import-json" accept="application/json,.json" hidden>
+          <h2>การเชื่อมต่อ Firebase (warox-pos)</h2>
+          <p id="fb-sync-status">สถานะ: ยังไม่ได้เชื่อมบัญชี Firebase Auth (ใช้งานข้อมูลบนเครื่องนี้ชั่วคราว)</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin:10px 0 18px">
+            <label class="field-label" style="margin:0">อีเมล Firebase
+              <input type="text" id="fb-email" placeholder="owner@waroxpos.com" autocomplete="username">
             </label>
+            <label class="field-label" style="margin:0">รหัสผ่าน
+              <input type="password" id="fb-pass" placeholder="••••••••" autocomplete="current-password" style="width:100%;padding:12px 14px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:15px;background:#f8fafc;margin-top:8px">
+            </label>
+            <button type="button" class="btn-primary" id="fb-connect-btn">เชื่อมต่อ Cloud</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+            <button type="button" class="btn-ghost" id="fb-push-btn" hidden>ส่งข้อมูลขึ้น Firebase ทันที</button>
+            <button type="button" class="btn-ghost" id="fb-disconnect-btn" hidden>ออกจากบัญชี Firebase</button>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:16px">
+            <h2>สำรองและกู้คืนข้อมูล (JSON)</h2>
+            <p>บันทึกข้อมูลทั้งระบบเป็นไฟล์สำรอง หรือกู้คืนข้อมูลเมื่อเปลี่ยนเครื่อง</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+              <button type="button" class="btn-primary" id="settings-export-json">สำรองข้อมูล (Export JSON)</button>
+              <label class="btn-ghost" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">
+                กู้คืนข้อมูล (Import JSON)
+                <input type="file" id="settings-import-json" accept="application/json,.json" hidden>
+              </label>
+            </div>
           </div>
           <div style="border-top:1px solid var(--border);padding-top:16px">
             <h2>ข้อมูลบนเครื่องนี้</h2>
@@ -2488,8 +2505,8 @@ td {
       </div>
 
       <footer class="workspace-footer">
-        <span>ข้อมูลจำลอง · WAROX POS</span>
-        <span>F2 ขายสินค้า · F3 ลูกค้าเข้า-ออก</span>
+        <span>WAROX POS · warox-pos.web.app</span>
+        <span>F2 ขายสินค้า · F3 โต๊ะและลูกค้า</span>
       </footer>
     </div>
   </div>
@@ -2512,6 +2529,7 @@ import {
   initializeMembership, packageDefinitions, reservePass, cancelPass, completePass, sellPass, shopDateTime
 } from './src/domain/membership.mjs';
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
+import { signInWithEmail, signOutFirebase, onFirebaseAuth, pushPosState, pullPosStateOnce, subscribePosState } from './src/ui/firebase-client.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import { createRentalUI } from './src/ui/rental.mjs';
 import { initializeRental, rentalPaymentQuote, recordRentalPayment, handoverRental } from './src/domain/rental.mjs';
@@ -2687,16 +2705,17 @@ import {
             parsed.categories = DEFAULT_CATEGORIES.map(c => ({ ...c }));
           }
           if (!Array.isArray(parsed.products)) {
-            parsed.products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
+            parsed.products = [];
           }
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
-          if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
+          if (typeof parsed.billSeq !== 'number') parsed.billSeq = 0;
           return initializeState(parsed);
         }
       }
     } catch {}
-    return initializeState(createSeedState());
+    // Start fresh (clean state, no mock/demo seed data)
+    return initializeState(createEmptyState());
   }
 
   const canManageAll = role => ['owner', 'mee', 'manager'].includes(role);
@@ -2806,6 +2825,11 @@ import {
       }
       localStorage.setItem(STATE_KEY, JSON.stringify(next));
       state = next;
+      if (fbConnected) {
+        pushPosState(next, currentUserInfo()?.name || actor).catch(err => {
+          console.warn('Firebase sync failed:', err);
+        });
+      }
       return result;
     }
     if (navigator.locks) return navigator.locks.request(STATE_KEY, write);
@@ -5562,6 +5586,76 @@ import {
     renderWorkspace();
     showToast('เปิดหน้าเช่าบอร์ดเกม → กดแท็บ "เกมที่ให้เช่า" → "นโยบายและโปรโมชั่น"');
   };
+  let fbConnected = false;
+  let fbUnsub = null;
+
+  function setFbStatus(user) {
+    fbConnected = Boolean(user);
+    const label = $('fb-sync-status');
+    const pushBtn = $('fb-push-btn');
+    const discBtn = $('fb-disconnect-btn');
+    const connBtn = $('fb-connect-btn');
+    if (label) {
+      label.textContent = user
+        ? `สถานะ: เชื่อมต่อ Firebase แล้ว (${user.email || user.uid}) · ซิงก์อัตโนมัติเรียลไทม์`
+        : 'สถานะ: ยังไม่ได้เชื่อมบัญชี Firebase Auth (ใช้งานข้อมูลบนเครื่องนี้ชั่วคราว)';
+    }
+    if (pushBtn) pushBtn.hidden = !user;
+    if (discBtn) discBtn.hidden = !user;
+    if (connBtn) connBtn.hidden = Boolean(user);
+  }
+
+  onFirebaseAuth(async user => {
+    setFbStatus(user);
+    if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+    if (!user) return;
+    try {
+      const remote = await pullPosStateOnce();
+      if (remote?.parsed?.sessions) {
+        localStorage.setItem(STATE_KEY, JSON.stringify(remote.parsed));
+        state = loadState();
+        syncDynamicLabels();
+        if (!$('app-shell').hidden) renderWorkspace();
+      } else {
+        await pushPosState(state, currentUserInfo()?.name || user.email);
+      }
+      fbUnsub = await subscribePosState(update => {
+        if (!update?.parsed?.sessions) return;
+        localStorage.setItem(STATE_KEY, JSON.stringify(update.parsed));
+        state = loadState();
+        syncDynamicLabels();
+        if (!$('app-shell').hidden && $('tag-modal').hidden) renderWorkspace();
+      });
+    } catch (err) {
+      showToast('ซิงก์ Firebase ไม่สำเร็จ: ' + (err.message || err));
+    }
+  }).catch(() => {});
+
+  $('fb-connect-btn').onclick = async () => {
+    const email = $('fb-email').value.trim();
+    const pass = $('fb-pass').value;
+    if (!email || !pass) return showToast('กรุณากรอกอีเมลและรหัสผ่าน Firebase');
+    try {
+      await signInWithEmail(email, pass);
+      $('fb-pass').value = '';
+      showToast('เชื่อมต่อ Firebase เรียบร้อยแล้ว');
+    } catch (err) {
+      showToast('เชื่อมต่อไม่สำเร็จ: ' + (err.message || err));
+    }
+  };
+  $('fb-push-btn').onclick = async () => {
+    try {
+      await pushPosState(state, currentUserInfo()?.name || '');
+      showToast('ส่งข้อมูลขึ้น Firebase เรียบร้อยแล้ว');
+    } catch (err) {
+      showToast('ส่งข้อมูลไม่สำเร็จ: ' + (err.message || err));
+    }
+  };
+  $('fb-disconnect-btn').onclick = async () => {
+    await signOutFirebase();
+    showToast('ออกจากบัญชี Firebase แล้ว');
+  };
+
   $('settings-export-json').onclick = () => {
     const raw = localStorage.getItem(STATE_KEY) || JSON.stringify(state);
     const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });

@@ -1,1 +1,139 @@
-rules_version = '2'; service cloud.firestore { match /databases/{database}/documents { match /{document=**} { allow read, write: if false; } } }
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /users/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - username: string (required, 2..24 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - role: string (required, enum: 'owner' | 'mee' | 'manager' | 'staff')
+    //   - active: bool (required)
+    //   - email: string (required, valid email, 3..254 chars)
+    //   - updatedAt: number (>= 0) or timestamp (required)
+    //
+    // Collection: /posState/{storeId}
+    // Document ID: store identifier (e.g., 'main')
+    // Fields:
+    //   - updatedAt: number (>= 0) or timestamp (required)
+    //   - updatedBy: string (optional, 1..128 chars)
+    //   - resetId: string (optional, 0..128 chars)
+    //   - payload: string (required, JSON state string, 0..900000 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user has a profile document in /users/{uid}
+    function userDocExists() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Fetch the authenticated user's profile document
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Check if the user is authenticated and marked active in /users/{uid}
+    function isActive() {
+      return userDocExists() && userDoc().data.active == true;
+    }
+
+    // Check if the user is active and holds a privileged role
+    function isManagerOrAdmin() {
+      return isActive() && userDoc().data.role in ['owner', 'mee', 'manager'];
+    }
+
+    // Validate required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the incoming document contains no extraneous fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate email format and reasonable length bounds
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validate updatedAt is a Firestore timestamp or non-negative epoch number
+    function isValidUpdatedAt(value) {
+      return (value is timestamp) || (value is number && value >= 0);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['username', 'name', 'role', 'active', 'email', 'updatedAt']) &&
+        hasOnlyAllowedFields(['username', 'name', 'role', 'active', 'email', 'updatedAt']) &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 24 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.role is string && data.role in ['owner', 'mee', 'manager', 'staff'] &&
+        data.active is bool &&
+        isValidEmail(data.email) &&
+        isValidUpdatedAt(data.updatedAt);
+    }
+
+    function isValidPosState(data) {
+      return hasRequiredFields(['updatedAt', 'payload']) &&
+        hasOnlyAllowedFields(['updatedAt', 'updatedBy', 'resetId', 'payload']) &&
+        isValidUpdatedAt(data.updatedAt) &&
+        (!('updatedBy' in data) ||
+          (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)) &&
+        (!('resetId' in data) ||
+          (data.resetId is string && data.resetId.size() <= 128)) &&
+        data.payload is string && data.payload.size() <= 900000;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profiles (contains PII such as email)
+    // - Self-read is allowed so any signed-in user can check their own role/active status
+    // - Active owner/mee/manager users can read, create, update, and delete profiles
+    //   (self-deletion is blocked to prevent accidental lockout)
+    // - Staff users cannot read other users, create/modify/delete users, or escalate role/active
+    match /users/{uid} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isManagerOrAdmin();
+      allow create: if isManagerOrAdmin() && isValidUser(request.resource.data);
+      allow update: if isManagerOrAdmin() && isValidUser(request.resource.data);
+      allow delete: if isManagerOrAdmin() && request.auth.uid != uid;
+    }
+
+    // Shared POS state for real-time cross-device sync
+    // - Only authenticated, active users can read and write
+    // - Deletes are denied; store resets update resetId and payload instead
+    match /posState/{storeId} {
+      allow read: if isActive();
+      allow create: if isActive() && isValidPosState(request.resource.data);
+      allow update: if isActive() && isValidPosState(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
