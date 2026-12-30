@@ -12,7 +12,7 @@ import { html } from './membership.mjs';
 import { drawBarcode } from './barcode.mjs';
 import { readImport } from './tabular-files.mjs';
 
-const tabNames={active:'รายการเช่า',returns:'รับคืนเกม',games:'เกมที่ให้เช่า',history:'ประวัติการเช่า'};
+const tabNames={active:'รายการเช่า',games:'เกมที่ให้เช่า',history:'ประวัติการเช่า'};
 const statusNames={awaitingPayment:'รอชำระ',ready:'ชำระครบ',pickup:'พร้อมให้มารับ',active:'กำลังเช่า',
   partial:'คืนบางส่วน',settlement:'รอเคลียร์ยอด',completed:'เสร็จสิ้น',lost:'สูญหาย / ยอดค้าง',cancelled:'ยกเลิก',
   noShow:'ไม่มารับ',noShowReview:'ไม่มารับ · รอพิจารณา',cancelPending:'รอคืนเงินยกเลิก',available:'พร้อมให้เช่า',rented:'กำลังเช่า',
