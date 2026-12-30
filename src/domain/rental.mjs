@@ -91,8 +91,10 @@ export function configureRentalGame(state, gameId, input, actor, now) {
   requireOperator(actor);
   if (!rentalMaster(state,gameId)) fail('ไม่พบเกมในคลัง');
   const reason=required(input.reason,'เหตุผลการตั้งราคา');
+  const previous=state.rental.configs[gameId];
   const config={gameId,rate:priceInput(input.rate),deposit:amount(input.deposit),late:priceInput(input.late),
-    lost:priceInput(input.lost), enabled:input.enabled===true, components:text(input.components), damage:{}};
+    lost:priceInput(input.lost), enabled:input.enabled===true, components:text(input.components),
+    damage:input.damage===undefined ? structuredClone(previous?.damage||{}) : {}};
   for (const line of text(input.damage).split('\n').map(text).filter(Boolean)) {
     const [label,price,extra]=line.split('=');
     if (extra!==undefined) fail('ใช้รูปแบบ อุปกรณ์=ราคา');
@@ -101,7 +103,7 @@ export function configureRentalGame(state, gameId, input, actor, now) {
     Object.defineProperty(config.damage,component,{value:amount(price),enumerable:true});
   }
   if (config.enabled && config.rate===null) fail('กรุณาตั้งราคาเช่าก่อนเปิดให้เช่า');
-  audit(state,'แก้ไขราคาและค่าเช่า',gameId,state.rental.configs[gameId]||null,config,reason,actor,now);
+  audit(state,'แก้ไขราคาและค่าเช่า',gameId,previous||null,config,reason,actor,now);
   state.rental.configs[gameId]=config;
   return config;
 }

@@ -58,12 +58,14 @@ test('Guide IDs and multiple copies remain stable, staff can audit rates, and ze
   assert.throws(()=>saveRentalCopy(state,{gameId:'BG001',barcode:second.barcode},'staff',now),/บาร์โค้ดซ้ำ/);
   assert.throws(()=>configureRentalGame(state,'BG002',{...defaultConfig,rate:''},'staff',now),/ตั้งราคา/);
   assert.throws(()=>importRentalCatalog(state,[{id:'BG201',name:'Test'}],'staff',now),/ไม่มีสิทธิ์/);
-  configureRentalGame(state,'BG001',{...defaultConfig,rate:115,deposit:0},'staff',now);
+  configureRentalGame(state,'BG001',{...defaultConfig,rate:115,deposit:0,damage:undefined,components:'การ์ด 40 ใบ\nลูกเต๋า 2 ลูก'},'staff',now);
   const last=state.rental.audit.at(-1);
   assert.equal(last.before.rate,10000);
   assert.equal(last.after.rate,11500);
   assert.equal(last.actor,'staff');
   assert.equal(last.after.deposit,0);
+  assert.equal(last.after.components,'การ์ด 40 ใบ\nลูกเต๋า 2 ลูก');
+  assert.deepEqual(last.after.damage,{'การ์ด':3000});
 });
 
 test('price, member data, individual return dates and promotion are snapshotted',()=>{

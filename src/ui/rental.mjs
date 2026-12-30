@@ -1,9 +1,9 @@
-import { shopDateTime } from '../domain/membership.mjs';
+import { normalizePhone, shopDateTime } from '../domain/membership.mjs';
 import { canApproveFinance, canViewFinance } from '../domain/finance.mjs';
 import { guideLibraryUrl } from '../domain/rental-catalog.mjs';
 import {
   RENTAL_DAY, rentalDateTime, rentalCatalog, rentalMaster, importRentalCatalog, configureRentalGame, saveRentalCopy,
-  findRentalCopy, quoteRental, createRentalOrder, rentalStatus, rentalHistory, rentalMetrics, rentalLateQuote, rentalReturnQuote,
+  findRentalCopy, rentalConflict, quoteRental, createRentalOrder, rentalStatus, rentalHistory, rentalMetrics, rentalLateQuote, rentalReturnQuote,
   preparePickup, changeReservedCopy, inspectBeforeRental, handoverRental, proposeRentalExtension, cancelRentalExtension, returnRentalItems,
   requestRentalRefund, decideRentalRefund, completeRentalRefund, cancelRentalOrder, saveRentalSettings, saveRentalPromotion,
   recognizePendingRental, reportRentalNoShow, rentalReports
@@ -40,6 +40,7 @@ const table=(columns,rows)=>`<div class="table-wrap rental-table" tabindex="0"><
 const status=key=>`<span class="finance-status" data-status="${html(key)}">${html(statusNames[key]||key)}</span>`;
 const submit=label=>`<button type="submit" class="btn-green">${label}</button>`;
 const value=(form,key)=>form.elements.namedItem(key)?.value||'';
+const searchText=(value='')=>value.normalize('NFKC').trim().toLocaleLowerCase('th');
 const number=value=>Number(value||0);
 const checked=(form,key)=>Boolean(form.elements.namedItem(key)?.checked);
 const canConfigure=role=>['owner','mee'].includes(role);
@@ -226,11 +227,10 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const item=records().configs[gameId]||{};
     formDialog('ค่าเช่าและมัดจำ',grid(cost('rate','ค่าเช่าต่อวัน',item.rate)+cost('deposit','เงินมัดจำ',item.deposit??0,true)+
       cost('late','ค่าปรับล่าช้าต่อวัน',item.late)+cost('lost','ชดเชยเมื่อสูญหาย',item.lost))+
-      note('components','รายการอุปกรณ์ในกล่อง',item.components)+
-      `<label class="field-label">ค่าเสียหายมาตรฐาน (อุปกรณ์=บาท แยกบรรทัด)<textarea name="damage" rows="3">${html(Object.entries(item.damage||{}).map(([name,value])=>name+'='+value/100).join('\n'))}</textarea></label>`+
-      check('enabled','เปิดให้เช่า',item.enabled)+note('reason','เหตุผลที่ตั้งหรือแก้ไขราคา','',true),'บันทึก',
+      `<label class="field-label">รายละเอียดอุปกรณ์<textarea name="components" rows="3" placeholder="เช่น การ์ด 40 ใบ ลูกเต๋า 2 ลูก">${html(item.components||'')}</textarea></label>`+
+      check('enabled','เปิดให้เช่า',item.enabled),'บันทึก',
       form=>mutate((state,actor,now)=>configureRentalGame(state,gameId,{
-        ...Object.fromEntries(new FormData(form)),enabled:checked(form,'enabled')
+        ...Object.fromEntries(new FormData(form)),enabled:checked(form,'enabled'),reason:'บันทึกจากหน้าค่าเช่าและมัดจำ'
       },actor,now)),()=>gameDialog(gameId));
   }
 
@@ -244,15 +244,6 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ()=>gameDialog(gameId));
   }
 
-  function customerChoices(query) {
-    const lower=query.toLowerCase();
-    const filter=person=>!lower||[person.id,person.memberId,person.name,person.phone].some(value=>value?.toLowerCase().includes(lower));
-    const mask=phone=>phone?' · ลงท้าย '+phone.slice(-4):'';
-    return option('','ลูกค้าใหม่')+
-      (getState().members||[]).filter(filter).slice(0,40).map(member=>option('M:'+member.memberId,member.name+mask(member.phone)+' · '+member.memberId)).join('')+
-      records().customers.filter(filter).slice(0,40).map(person=>option('R:'+person.id,person.name+mask(person.phone))).join('');
-  }
-
   function copyChoices(selected='',gameId='') {
     return option('','เลือกกล่อง')+records().copies.filter(copy=>(!gameId||copy.gameId===gameId)&&
       ['available','rented'].includes(copy.status)&&records().configs[copy.gameId]?.enabled)
@@ -262,93 +253,155 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   function rentalForm(reserved) {
     const now=Date.now();
     const rounded=reserved?Math.ceil((now+60000)/60000)*60000:Math.floor(now/60000)*60000;
+    const promotions=records().promotions.filter(promo=>promo.active);
     const form=formDialog(reserved?'จองเกมล่วงหน้า':'สร้างรายการเช่า',
-      grid(field('customerQuery','ค้นหาลูกค้า/สมาชิก','','type="search" placeholder="ชื่อ เบอร์ หรือ Member ID" autocomplete="off"')+
-        select('customer','ลูกค้าเดิม',customerChoices('')))+
-      `<div data-rental-person>${grid(note('name','ชื่อลูกค้า','',true)+field('phone','เบอร์โทร','','type="tel" required')+note('contact','LINE หรือช่องทางติดต่อ (ถ้ามี)'))}</div>`+
-      grid(local('start','เริ่มเช่า',stamp(rounded))+select('preset','ระยะเวลา',options({1:'1 วัน',3:'3 วัน',7:'7 วัน',custom:'กำหนดเอง'},'1'))+
-        field('days','จำนวนวันที่คิดเงิน',1,'type="number" min="1" max="365" required')+local('due','กำหนดคืนเริ่มต้น',stamp(rounded+RENTAL_DAY)))+
-      note('durationNote','เหตุผลเมื่อกำหนดคืนต่างจากจำนวนวันที่คิดเงิน')+
-      select('promotionId','โปรโมชั่น',option('','ไม่ใช้โปรโมชั่น')+records().promotions.filter(promo=>promo.active).map(promo=>option(promo.id,promo.name)).join(''))+
-      field('copyScan','สแกนบาร์โค้ดกล่อง','','type="search" autocomplete="off" placeholder="สแกนแล้วกด Enter"')+
-      '<div data-rental-lines></div>'+button('another','+ เพิ่มกล่อง')+
-      '<div class="rental-quote" data-rental-quote aria-live="polite"></div>',
+      `<div class="rental-order-details">${grid(field('name','ชื่อ-สกุล','','type="text" maxlength="120" autocomplete="name" required')+
+        field('phone','เบอร์โทร','','type="tel" autocomplete="tel" required'))+
+        grid(local('start','วันเริ่มเช่า',stamp(rounded))+local('due','กำหนดคืน',stamp(rounded+RENTAL_DAY)))}</div>`+
+      field('copyScan','ค้นหาชื่อเกมหรือสแกนบาร์โค้ด','','type="search" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อเกมไทย / อังกฤษ หรือสแกนบาร์โค้ดกล่อง" aria-controls="rental-copy-results"')+
+      '<div id="rental-copy-results" class="rental-copy-results" hidden><p data-copy-status role="status"></p><ul data-copy-choices aria-label="กล่องเกมที่ค้นพบ"></ul></div>'+
+      '<ul data-rental-lines class="rental-selected-games" aria-label="เกมที่เลือก" hidden></ul>'+
+      '<button type="button" class="btn-ghost rental-add-game" data-rental-add-game hidden>+ เพิ่มเกม</button>'+
+      (promotions.length ? `<details class="rental-promotion"><summary>ใช้โปรโมชั่น</summary>${
+        select('promotionId','โปรโมชั่น',option('','ไม่ใช้โปรโมชั่น')+promotions.map(promo=>option(promo.id,promo.name)).join(''))}</details>` : '')+
+      '<div class="rental-quote" data-rental-quote aria-live="polite" hidden></div>',
       reserved?'บันทึกจอง':'บันทึกร่างเช่า',form=>mutate((state,actor,at)=>createRentalOrder(state,rentalInput(form,reserved),actor,at)),
       order=>orderDialog(order.id));
-    const customer=form.elements.customer;
-    const syncCustomer=()=>{
-      form.querySelector('[data-rental-person]').hidden=!!customer.value;
-      for (const key of ['name','phone']) form.elements[key].required=!customer.value;
+    const scanner=form.elements.copyScan;
+    const lines=form.querySelector('[data-rental-lines]');
+    const add=form.querySelector('[data-rental-add-game]');
+    let browse=false;
+    let dueEdited=false;
+    const matches=()=>showCopyMatches(form,reserved,browse);
+    const update=()=>{
+      lines.hidden=add.hidden=!lines.childElementCount;
+      previewQuote(form,reserved);
+      matches();
     };
-    form.elements.customerQuery.oninput=()=>{customer.innerHTML=customerChoices(form.elements.customerQuery.value);syncCustomer();};
-    customer.onchange=syncCustomer;
-    const update=()=>previewQuote(form,reserved);
-    const recommend=()=>{
-      try { form.elements.due.value=stamp(rentalDateTime(value(form,'start'))+number(value(form,'days'))*RENTAL_DAY); }
-      catch {}
+    const choose=copy=>{
+      const game=rentalMaster(getState(),copy.gameId);
+      lines.insertAdjacentHTML('beforeend',`<li data-copy-id="${html(copy.id)}">
+        <div><strong>${html(game.name)}</strong><span>${html(copy.id)}</span></div>
+        <button type="button" class="row-btn" data-rental-remove aria-label="เอากล่อง ${html(copy.id)} ออก">เอาออก</button>
+      </li>`);
+      scanner.value='';
+      browse=false;
       update();
+      scanner.focus();
     };
-    form.elements.preset.onchange=()=>{if (value(form,'preset')!=='custom') form.elements.days.value=value(form,'preset');recommend();};
-    form.elements.days.onchange=()=>{form.elements.preset.value='custom';recommend();};
-    form.elements.start.onchange=recommend;
-    form.addEventListener('input',update);
-    form.elements.copyScan.onkeydown=event=>{
-      if (event.key!=='Enter') return;
+    form.addEventListener('input',event=>{
+      if (event.target===scanner) {
+        browse=false;
+        matches();
+      } else if (['start','due','promotionId'].includes(event.target.name)) {
+        if (event.target.name==='due') dueEdited=true;
+        if (event.target.name==='start' && !dueEdited && form.elements.start.value) {
+          try { form.elements.due.value=stamp(rentalDateTime(form.elements.start.value)+RENTAL_DAY); }
+          catch { /* The form validates both dates before saving. */ }
+        }
+        update();
+      }
+    });
+    scanner.onkeydown=event=>{
+      if (event.key!=='Enter' || event.isComposing) return;
       event.preventDefault();
-      scanCopyForForm(form,form.elements.copyScan.value);
-      form.elements.copyScan.select();
-      update();
+      if (!scanner.value.trim()) return;
+      const {exact,choices}=matches();
+      const copy=exact ?? (choices.length===1 ? choices[0] : null);
+      if (copy && choices.includes(copy)) choose(copy);
     };
-    form.querySelector('[data-rental-action=another]').onclick=()=>{addRentalLine(form);update();};
-    form.querySelector('[data-rental-lines]').onclick=event=>{
+    form.querySelector('[data-copy-choices]').onclick=event=>{
+      const choice=event.target.closest('[data-pick-copy]');
+      if (!choice) return;
+      const copy=matches().choices.find(item=>item.id===choice.dataset.pickCopy);
+      if (copy) choose(copy);
+    };
+    add.onclick=()=>{
+      scanner.value='';
+      browse=true;
+      matches();
+      scanner.focus();
+    };
+    lines.onclick=event=>{
       const remove=event.target.closest('[data-rental-remove]');
-      if (remove) {remove.closest('fieldset').remove();update();}
+      if (!remove) return;
+      remove.closest('li').remove();
+      update();
+      scanner.focus();
     };
-    addRentalLine(form);
-    update();
   }
 
   function rentalInput(form,reserved) {
-    const choice=value(form,'customer');
-    const customer=choice.startsWith('M:')?{memberId:choice.slice(2)}:choice.startsWith('R:')?{customerId:choice.slice(2)}:
-      {name:value(form,'name'),phone:value(form,'phone'),contact:value(form,'contact')};
-    const items=[...form.querySelectorAll('[data-rental-line]')].map(line=>({
-      copyId:line.querySelector('[name=copyId]').value, days:line.querySelector('[name=itemDays]').value,due:line.querySelector('[name=itemDue]').value
-    }));
-    return {customer,reserved,items,start:value(form,'start'),due:value(form,'due'),days:value(form,'days'),
-      durationNote:value(form,'durationNote'),promotionId:value(form,'promotionId')};
+    const start=rentalDateTime(value(form,'start'));
+    const due=rentalDateTime(value(form,'due'));
+    if (due<=start) throw new Error('กำหนดคืนต้องอยู่หลังวันเริ่มเช่า');
+    const days=Math.ceil((due-start)/RENTAL_DAY);
+    const name=value(form,'name');
+    const phone=normalizePhone(value(form,'phone'));
+    const member=phone && getState().members?.find(person=>normalizePhone(person.phone)===phone && searchText(person.name)===searchText(name));
+    const customer=member ? {memberId:member.memberId} : {name,phone};
+    const items=[...form.querySelectorAll('[data-rental-lines] > li')].map(line=>({copyId:line.dataset.copyId}));
+    const durationNote=due-start===days*RENTAL_DAY ? '' : 'คำนวณจากช่วงเวลาเช่า เศษวันคิดเป็น 1 วัน';
+    return {customer,reserved,items,start,due,days,durationNote,promotionId:value(form,'promotionId')};
   }
 
-  function addRentalLine(form,copyId='') {
-    form.querySelector('[data-rental-lines]').insertAdjacentHTML('beforeend',`<fieldset class="rental-line" data-rental-line>
-      ${grid(select('copyId','กล่องเกม',copyChoices(copyId))+field('itemDays','วันเฉพาะกล่อง','','type="number" min="1" max="365"')+
-        field('itemDue','กำหนดคืนเฉพาะกล่อง','','type="datetime-local"'))}
-      <button type="button" class="row-btn" data-rental-remove>เอาออก</button></fieldset>`);
-  }
+  function showCopyMatches(form,reserved,browse) {
+    const scanner=form.elements.copyScan;
+    const host=form.querySelector('#rental-copy-results');
+    const status=host.querySelector('[data-copy-status]');
+    const list=host.querySelector('[data-copy-choices]');
+    const query=searchText(scanner.value);
+    if (!query && !browse) {
+      host.hidden=true;
+      return {exact:null,choices:[]};
+    }
 
-  function scanCopyForForm(form,raw) {
-    const copy=findRentalCopy(getState(),normalizeBarcode(raw));
-    if (!copy) return showToast('ไม่พบรหัสกล่องเกม');
-    const fields=[...form.querySelectorAll('[name=copyId]')];
-    if (fields.some(field=>field.value===copy.id)) return showToast('กล่องนี้อยู่ในบิลแล้ว');
-    if (!fields.some(field=>[...field.options].some(option=>option.value===copy.id))) return showToast('กล่องนี้ยังไม่พร้อมให้เช่า');
-    const empty=fields.find(field=>!field.value);
-    if (empty) empty.value=copy.id;
-    else addRentalLine(form,copy.id);
-    showToast('เลือกกล่อง '+copy.id);
+    const state=getState();
+    const exact=query ? findRentalCopy(state,normalizeBarcode(scanner.value.trim())) : null;
+    const games=exact ? [rentalMaster(state,exact.gameId)] : rentalCatalog(state).filter(game=>
+      [game.name,game.thaiName,game.id].some(label=>searchText(label ?? '').includes(query)));
+    const matchingIds=new Set(games.map(game=>game.id));
+    const matching=exact ? [exact] : state.rental.copies.filter(copy=>matchingIds.has(copy.gameId));
+    const selected=new Set([...form.querySelectorAll('[data-rental-lines] > li')].map(line=>line.dataset.copyId));
+    let interval=null;
+    try {
+      const start=rentalDateTime(value(form,'start'));
+      const due=rentalDateTime(value(form,'due'));
+      if (due>start) interval=[start,due];
+    } catch { /* The form validates both dates before saving. */ }
+    const choices=matching.filter(copy=>!selected.has(copy.id) && state.rental.configs[copy.gameId]?.enabled &&
+      (copy.status==='available'||(reserved&&copy.status==='rented')) &&
+      (!interval||!rentalConflict(state,copy.id,...interval)));
+
+    const results=choices.slice(0,8);
+    let message='ไม่พบชื่อเกมหรือบาร์โค้ดกล่องนี้';
+    if (exact&&selected.has(exact.id)) message='กล่องนี้อยู่ในรายการแล้ว';
+    else if (!choices.length&&(games.length||browse)) {
+      const name=games.length===1 ? games[0].name+' · ' : '';
+      message=name+'ไม่มีกล่องพร้อมให้เช่าในช่วงนี้';
+    } else if (choices.length>results.length) message='พิมพ์ชื่อเพิ่มเพื่อจำกัดผลค้นหา';
+    else if (results.length) message='เลือกกล่องเกม';
+    host.hidden=false;
+    if (status.textContent!==message) status.textContent=message;
+    list.innerHTML=results.map(copy=>{
+      const game=rentalMaster(state,copy.gameId);
+      return `<li><button type="button" data-pick-copy="${html(copy.id)}">
+        <strong>${html(game.name)}</strong><span>${html(game.thaiName ? game.thaiName+' · '+copy.id : copy.id)}</span>
+      </button></li>`;
+    }).join('');
+    return {exact,choices};
   }
 
   function previewQuote(form,reserved) {
     const host=form.querySelector('[data-rental-quote]');
-    const input=rentalInput(form,reserved);
-    if (!input.items.length||input.items.some(item=>!item.copyId)) {
-      host.textContent='เลือกกล่องเกมเพื่อดูค่าเช่าและเงินมัดจำ';
-      return;
-    }
+    host.hidden=!form.querySelector('[data-rental-lines] > li');
+    if (host.hidden) return;
     try {
+      const input=rentalInput(form,reserved);
       const quote=quoteRental(getState(),input,Date.now());
-      host.innerHTML=`ค่าเช่า ${money(quote.fee)} · ส่วนลด ${money(quote.discount)} · มัดจำ ${money(quote.deposit)}
-        <strong> รวม ${money(quote.total)}</strong><ul>${quote.items.map(item=>`<li>${html(item.name)} · ${item.days} วัน · คืน ${time(item.due)}</li>`).join('')}</ul>`;
+      host.innerHTML=`<p>คิดค่าเช่า <strong>${input.days} วัน</strong>${input.durationNote ? ' (เศษวันคิดเป็น 1 วัน)' : ''}</p>
+        ค่าเช่า ${money(quote.fee)}${quote.discount ? ` · ส่วนลด ${money(quote.discount)}` : ''} · มัดจำ ${money(quote.deposit)}
+        <strong> · รวม ${money(quote.total)}</strong>`;
     } catch(error) { host.textContent=error.message; }
   }
 
@@ -424,7 +477,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
 
   function inspectForm(order,item) {
     formDialog('ตรวจสภาพก่อนส่งมอบ · '+html(item.copyId),
-      (item.components?`<p>รายการอุปกรณ์ ${html(item.components)}</p>`:'')+
+      (item.components?`<p class="rental-component-note">รายละเอียดอุปกรณ์ ${html(item.components)}</p>`:'')+
       note('condition','สภาพกล่องและอุปกรณ์',item.inspection?.condition||copyCondition(item),true)+
       note('existing','ตำหนิเดิม (คั่นด้วยจุลภาค)',item.inspection?.existing)+note('note','หมายเหตุ',item.inspection?.note)+
       check('complete','อุปกรณ์ครบ',item.inspection?.complete)+check('ready','ตรวจว่ากล่องว่างในร้านและพร้อมส่งมอบ',item.inspection?.ready),
