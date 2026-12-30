@@ -8,7 +8,7 @@ export const accounts = Object.freeze(Object.fromEntries([
 ].map(([id, name, unit, method]) => [id, { id, name, unit, method }])));
 const staffRoles = ['owner', 'mee', 'manager', 'staff'];
 export const canViewFinance = role => ['owner', 'mee', 'manager'].includes(role);
-export const canConfigureFinance = role => role === 'owner';
+export const canConfigureFinance = role => ['owner', 'mee', 'manager'].includes(role);
 export const canApproveFinance = role => role === 'owner' || role === 'manager';
 export const canPostTransfer = (state, role) => canViewFinance(role) || (role === 'staff' && state.finance.staffTransfer === true);
 const names = { Owner: 'owner', 'Manager A': 'manager', 'Staff A': 'staff', Mee: 'mee' };

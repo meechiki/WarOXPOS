@@ -173,7 +173,7 @@ test('approval uses configured threshold only, with role gates, rejection and im
   assert.equal(products(state).stock,10);
   assert.equal(pending.status,'rejected');
   assert.throws(()=>decideAdjustment(state,'A1',true,'','owner',now),/ดำเนินการแล้ว/);
-  assert.throws(()=>setAdjustmentThreshold(state,20,'manager',now),/เฉพาะ/);
+  assert.throws(()=>setAdjustmentThreshold(state,20,'staff',now),/เฉพาะ/);
   setAdjustmentThreshold(state,20,'mee',now);
   assert.equal(adjustment(state,'A2',-2,{type:'free'}).status,'completed');
   assert.equal(products(state).stock,8);

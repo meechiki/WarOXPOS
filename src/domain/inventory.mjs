@@ -8,8 +8,8 @@ export const movementLabels = {
 };
 export const adjustmentTypes = ['damage', 'expired', 'free', 'lost', 'count', 'correction', 'return'];
 const roles = ['staff', 'manager', 'owner', 'mee'];
-export const mayConfigure = role => ['owner', 'mee'].includes(role);
-export const mayApprove = role => role === 'manager' || mayConfigure(role);
+export const mayConfigure = role => ['owner', 'mee', 'manager'].includes(role);
+export const mayApprove = role => mayConfigure(role);
 const field = { front: 'stock', reserve: 'reserveStock' };
 const scale = (value, digits = 6) => Number(value.toFixed(digits));
 const id = prefix => prefix + '-' + crypto.randomUUID();

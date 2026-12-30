@@ -2019,7 +2019,7 @@ td {
           <div class="kpi-card">
             <span>โต๊ะว่าง</span>
             <strong id="kpi-tables">8 / 8</strong>
-            <small>7 โต๊ะปกติ + Private</small>
+            <small id="kpi-tables-sub">7 โต๊ะปกติ + Private</small>
           </div>
           <div class="kpi-card">
             <span>สินค้าใกล้หมด</span>
@@ -2042,7 +2042,7 @@ td {
         <div class="dash-grid">
           <div class="card">
             <div class="card-head">
-              <h3>สถานะป้ายลูกค้า (01–50)</h3>
+              <h3 id="dash-tag-heading">สถานะป้ายลูกค้า (01–50)</h3>
               <div class="legend">
                 <span><i class="free"></i>ว่าง</span>
                 <span><i class="playing"></i>กำลังเล่น</span>
@@ -2178,8 +2178,8 @@ td {
 
       <!-- Unified 05+06 Hub Tabs -->
       <div id="hub-tabs" class="hub-tabs" hidden>
-        <button type="button" class="hub-tab active" data-hub="tables">ผังโต๊ะ (8 โต๊ะ)</button>
-        <button type="button" class="hub-tab" data-hub="tags">ลงทะเบียน / ป้าย (01–50)</button>
+        <button type="button" class="hub-tab active" data-hub="tables" id="hub-tab-tables">ผังโต๊ะ (8 โต๊ะ)</button>
+        <button type="button" class="hub-tab" data-hub="tags" id="hub-tab-tags">ลงทะเบียน / ป้าย (01–50)</button>
       </div>
 
       <!-- 05 Check-in / Check-out View -->
@@ -2187,7 +2187,7 @@ td {
         <div class="ci-grid">
           <div class="card">
             <div class="card-head">
-              <h3>เลือกป้ายหมายเลข (01–50)</h3>
+              <h3 id="ci-tag-heading">เลือกป้ายหมายเลข (01–50)</h3>
               <div class="legend">
                 <span><i class="free"></i>ว่าง</span>
                 <span><i class="playing"></i>กำลังเล่น</span>
@@ -2226,13 +2226,13 @@ td {
         <div class="tb-kpi-grid">
           <div class="kpi-card">
             <span>โต๊ะปกติ</span>
-            <strong>7 โต๊ะ</strong>
-            <small>รองรับ 8–12 คนต่อโต๊ะ</small>
+            <strong id="tb-regular-count">7 โต๊ะ</strong>
+            <small id="tb-regular-sub">รองรับ 8–12 คนต่อโต๊ะ</small>
           </div>
           <div class="kpi-card">
             <span>ห้อง Private</span>
-            <strong>1 ห้อง</strong>
-            <small>รองรับ 8–10 คน</small>
+            <strong id="tb-private-count">1 ห้อง</strong>
+            <small id="tb-private-sub">รองรับ 8–10 คน</small>
           </div>
           <div class="kpi-card">
             <span>โต๊ะว่าง</span>
@@ -2345,6 +2345,7 @@ td {
       <div id="settings-view" class="view" hidden>
         <div class="set-tabs" role="tablist">
           <button type="button" class="set-tab active" data-set-tab="staff">พนักงาน & สิทธิ์</button>
+          <button type="button" class="set-tab" data-set-tab="tables">โต๊ะ & ป้ายเลข</button>
           <button type="button" class="set-tab" data-set-tab="promos">โปรโมชั่น</button>
           <button type="button" class="set-tab" data-set-tab="audit">ประวัติ (Audit Log)</button>
           <button type="button" class="set-tab" data-set-tab="system">ข้อมูลระบบ</button>
@@ -2388,6 +2389,29 @@ td {
               </div>
               <button type="button" class="btn-primary" id="set-save-hours" style="margin-top:10px;width:100%">บันทึกเวลาทำการ</button>
             </div>
+          </section>
+        </div>
+
+        <div id="set-panel-tables" class="set-grid" hidden>
+          <section class="card">
+            <div class="card-head">
+              <h3>รายการโต๊ะลูกค้า</h3>
+              <button type="button" class="btn-primary" id="set-add-table" style="padding:8px 12px;font-size:13px">+ เพิ่มโต๊ะ</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>รหัสโต๊ะ</th><th>ประเภท</th><th>ความจุ</th><th style="text-align:right">จัดการ</th></tr></thead>
+                <tbody id="set-tables-body"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card" style="overflow-y:auto">
+            <div class="card-head"><h3>จำนวนป้ายลูกค้า</h3></div>
+            <p style="margin:0 0 12px;color:var(--muted);font-size:13.5px">ปรับจำนวนป้ายทั้งหมดได้ตั้งแต่ 10 ถึง 500 ป้าย (ลดต่ำกว่าเลขป้ายที่มีลูกค้าใช้งานอยู่ไม่ได้)</p>
+            <label class="field-label" style="margin-bottom:10px">จำนวนป้ายทั้งหมด (01–N)
+              <input type="number" id="set-tag-count" min="10" max="500" value="50">
+            </label>
+            <button type="button" class="btn-primary" id="set-save-tags" style="width:100%">บันทึกจำนวนป้าย</button>
           </section>
         </div>
 
@@ -2489,18 +2513,51 @@ import {
   const DRAFT_PREFIX = 'warox-pos-sale-draft-';
   const draftKey = DRAFT_PREFIX + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   const draftLifetime = 5 * 60 * 1000;
-  const TAG_COUNT = 50;
+  const DEFAULT_TAG_COUNT = 50;
 
-  const TABLES = [
-    { id: 'T01', label: 'T01 · โต๊ะปกติ' },
-    { id: 'T02', label: 'T02 · โต๊ะปกติ' },
-    { id: 'T03', label: 'T03 · โต๊ะปกติ' },
-    { id: 'T04', label: 'T04 · โต๊ะปกติ' },
-    { id: 'T05', label: 'T05 · โต๊ะปกติ' },
-    { id: 'T06', label: 'T06 · โต๊ะปกติ' },
-    { id: 'T07', label: 'T07 · โต๊ะปกติ' },
-    { id: 'PV01', label: 'PV01 · Private' }
+  const DEFAULT_TABLES = [
+    { id: 'T01', type: 'regular', max: 12, label: 'T01 · โต๊ะปกติ' },
+    { id: 'T02', type: 'regular', max: 12, label: 'T02 · โต๊ะปกติ' },
+    { id: 'T03', type: 'regular', max: 12, label: 'T03 · โต๊ะปกติ' },
+    { id: 'T04', type: 'regular', max: 12, label: 'T04 · โต๊ะปกติ' },
+    { id: 'T05', type: 'regular', max: 12, label: 'T05 · โต๊ะปกติ' },
+    { id: 'T06', type: 'regular', max: 12, label: 'T06 · โต๊ะปกติ' },
+    { id: 'T07', type: 'regular', max: 12, label: 'T07 · โต๊ะปกติ' },
+    { id: 'PV01', type: 'private', max: 10, label: 'PV01 · Private' }
   ];
+
+  function getTagCount() {
+    const n = Number(state?.storeSettings?.tagCount);
+    return Number.isInteger(n) && n >= 10 && n <= 500 ? n : DEFAULT_TAG_COUNT;
+  }
+
+  function getTables() {
+    const list = state?.storeSettings?.tables;
+    if (Array.isArray(list) && list.length > 0) {
+      return list.map(t => ({
+        id: String(t.id).trim(),
+        type: t.type === 'private' ? 'private' : 'regular',
+        max: Math.max(2, Number(t.max) || (t.type === 'private' ? 10 : 12)),
+        label: `${t.id} · ${t.type === 'private' ? 'Private' : 'โต๊ะปกติ'}`
+      }));
+    }
+    return DEFAULT_TABLES;
+  }
+
+  function syncDynamicLabels() {
+    const tables = getTables();
+    const tagCount = getTagCount();
+    const reg = tables.filter(t => t.type !== 'private').length;
+    const priv = tables.length - reg;
+    const tagRange = `01–${String(tagCount).padStart(2, '0')}`;
+    if ($('kpi-tables-sub')) $('kpi-tables-sub').textContent = `${reg} โต๊ะปกติ${priv ? ` + ${priv} Private` : ''}`;
+    if ($('dash-tag-heading')) $('dash-tag-heading').textContent = `สถานะป้ายลูกค้า (${tagRange})`;
+    if ($('hub-tab-tables')) $('hub-tab-tables').textContent = `ผังโต๊ะ (${tables.length} โต๊ะ)`;
+    if ($('hub-tab-tags')) $('hub-tab-tags').textContent = `ลงทะเบียน / ป้าย (${tagRange})`;
+    if ($('ci-tag-heading')) $('ci-tag-heading').textContent = `เลือกป้ายหมายเลข (${tagRange})`;
+    if ($('tb-regular-count')) $('tb-regular-count').textContent = `${reg} โต๊ะ`;
+    if ($('tb-private-count')) $('tb-private-count').textContent = `${priv} ห้อง`;
+  }
 
   const PROMOS = {
     general: { label: 'บุคคลทั่วไป / นศ. (฿50/ชม. · เกินเวลา 10 นาที)', grace: 10, cap: 200 },
@@ -3098,10 +3155,12 @@ import {
     const now = Date.now();
     const sessions = Object.values(state.sessions);
     const activeTables = new Set(sessions.map(s => s.table));
-    const freeTables = Math.max(0, TABLES.length - activeTables.size);
+    const tables = getTables();
+    const freeTables = Math.max(0, tables.length - activeTables.size);
     const checkoutList = sessions.filter(s => effectiveStatus(s, now) === 'checkout');
     const playingCount = sessions.length - checkoutList.length;
 
+    syncDynamicLabels();
     renderDashboardSales(now);
     renderBusinessDay(now);
     $('kpi-playing').textContent = `${playingCount} คน`;
@@ -3109,7 +3168,7 @@ import {
       ? `อีก ${checkoutList.length} คนรอชำระ`
       : 'ไม่มีรายการรอชำระ';
     const stock = inventorySummary(state, shopDateTime(now).date);
-    $('kpi-tables').textContent = `${freeTables} / ${TABLES.length}`;
+    $('kpi-tables').textContent = `${freeTables} / ${tables.length}`;
     $('kpi-stock').textContent = `${stock.low} รายการ`;
     const filters = { low: 'ใกล้หมด', out: 'หมด', negative: 'ติดลบ', expiring: 'ใกล้หมดอายุ', pending: 'รออนุมัติ' };
     const alerts = $('dashboard-stock-alerts');
@@ -3127,7 +3186,7 @@ import {
     // 50 tag grid
     const grid = $('tag-grid');
     grid.innerHTML = '';
-    for (let i = 1; i <= TAG_COUNT; i++) {
+    for (let i = 1; i <= getTagCount(); i++) {
       const s = state.sessions[i];
       const status = effectiveStatus(s, now);
       const b = document.createElement('button');
@@ -4104,7 +4163,7 @@ import {
 
   function pickNextFreeTags(n) {
     let added = 0;
-    for (let i = 1; i <= TAG_COUNT && added < n; i++) {
+    for (let i = 1; i <= getTagCount() && added < n; i++) {
       if (!state.sessions[i] && !ciSelected.includes(i)) {
         ciSelected.push(i);
         added++;
@@ -4123,7 +4182,7 @@ import {
     const now = Date.now();
     const grid = $('ci-tag-grid');
     grid.innerHTML = '';
-    for (let i = 1; i <= TAG_COUNT; i++) {
+    for (let i = 1; i <= getTagCount(); i++) {
       const s = state.sessions[i];
       const status = effectiveStatus(s, now);
       const isSel = ciSelected.includes(i);
@@ -4159,7 +4218,7 @@ import {
     const chips = ciSelected.map(t =>
       `<span class="sel-tag-chip">${String(t).padStart(2, '0')}<button type="button" data-unpick="${t}" aria-label="เอาออก">×</button></span>`
     ).join('');
-    const tableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === ciDefaultTable ? ' selected' : ''}>${t.label}</option>`).join('');
+    const tableOpts = getTables().map(t => `<option value="${t.id}"${t.id === ciDefaultTable ? ' selected' : ''}>${t.label}</option>`).join('');
     const promoOpts = activePromosEntries()
       .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
       .join('');
@@ -4217,23 +4276,30 @@ import {
   }
 
   // ---- 06 Table Management Rendering & Detail Modal ----
-  function tableCapacity(tableId) {
-    return tableId === 'PV01'
-      ? { label: 'รองรับ 8–10 คน', max: 10, rowSeats: 5, endSeats: 0 }
-      : { label: 'รองรับ 8–12 คน', max: 12, rowSeats: 4, endSeats: 2 };
+  function tableCapacity(tableObj) {
+    const t = typeof tableObj === 'string'
+      ? (getTables().find(row => row.id === tableObj) || { id: tableObj, type: tableObj.startsWith('PV') ? 'private' : 'regular', max: tableObj.startsWith('PV') ? 10 : 12 })
+      : tableObj;
+    const isPv = t.type === 'private';
+    const max = Math.max(2, Number(t.max) || (isPv ? 10 : 12));
+    return isPv
+      ? { label: `รองรับ ${max} คน`, max, rowSeats: Math.ceil(max / 2), endSeats: 0 }
+      : { label: `รองรับ ${max} คน`, max, rowSeats: Math.max(2, Math.floor((max - 2) / 2)), endSeats: 2 };
   }
 
   function renderTables() {
     const now = Date.now();
     const sessions = Object.values(state.sessions);
+    const tables = getTables();
+    syncDynamicLabels();
     let freeCount = 0;
     const floor = $('tb-floor');
     floor.innerHTML = '';
 
-    for (const t of TABLES) {
-      const cap = tableCapacity(t.id);
+    for (const t of tables) {
+      const cap = tableCapacity(t);
       const members = sessions.filter(s => s.table === t.id).sort((a, b) => a.tag - b.tag);
-      const isPv = t.id === 'PV01';
+      const isPv = t.type === 'private';
       if (members.length === 0) freeCount++;
 
       const hasCheckout = members.some(s => effectiveStatus(s, now) === 'checkout');
@@ -4557,7 +4623,7 @@ import {
     badge.textContent = STATUS_LABEL[status];
 
     if (!s) {
-      const opts = TABLES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+      const opts = getTables().map(t => `<option value="${t.id}">${t.label}</option>`).join('');
       const promoOpts = activePromosEntries()
         .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
         .join('');
@@ -4593,7 +4659,7 @@ import {
       const total = sessionTotal(s, now);
       const passUse = state.passUsage.find(use => use.usageId === s.passUsageId);
       const pass = passUse && state.memberPackages.find(pack => pack.memberPackageId === passUse.memberPackageId);
-      const editTableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === s.table ? ' selected' : ''}>${t.label}</option>`).join('');
+      const editTableOpts = getTables().map(t => `<option value="${t.id}"${t.id === s.table ? ' selected' : ''}>${t.label}</option>`).join('');
       const editPromoOpts = activePromosEntries()
         .map(([k, v]) => `<option value="${k}"${k === s.promo ? ' selected' : ''}>${v.label}</option>`)
         .join('');
@@ -5198,7 +5264,7 @@ import {
     document.querySelectorAll('.set-tab').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.setTab === settingsTab);
     });
-    ['staff', 'promos', 'audit', 'system'].forEach(key => {
+    ['staff', 'tables', 'promos', 'audit', 'system'].forEach(key => {
       $('set-panel-' + key).hidden = settingsTab !== key;
     });
 
@@ -5236,6 +5302,33 @@ import {
 
     $('set-open-time').value = state.storeSettings?.openingTime || '08:00';
     $('set-close-time').value = state.storeSettings?.closingTime || '24:00';
+    $('set-tag-count').value = getTagCount();
+    $('set-add-table').hidden = !allowed;
+    $('set-save-tags').disabled = !allowed;
+
+    const tblList = getTables();
+    $('set-tables-body').innerHTML = tblList.map(t => {
+      const busy = Object.values(state.sessions || {}).some(s => s.table === t.id);
+      const badge = t.type === 'private' ? '<span class="set-role-badge manager">Private</span>' : '<span class="set-role-badge staff">โต๊ะปกติ</span>';
+      const delBtn = allowed ? `<button type="button" class="row-btn pay" data-del-table="${html(t.id)}"${busy ? ' disabled title="มีลูกค้ากำลังใช้งาน"' : ''}>ลบ</button>` : '—';
+      return `<tr><td><strong>${html(t.id)}</strong></td><td>${badge}</td><td>${t.max} คน</td><td style="text-align:right">${delBtn}</td></tr>`;
+    }).join('');
+    $('set-tables-body').querySelectorAll('[data-del-table]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.dataset.delTable;
+        if (Object.values(state.sessions || {}).some(s => s.table === id)) return showToast(`โต๊ะ ${id} มีลูกค้ากำลังใช้งาน ลบไม่ได้`);
+        if (tblList.length <= 1) return showToast('ต้องมีโต๊ะอย่างน้อย 1 โต๊ะ');
+        if (!confirm(`ลบโต๊ะ "${id}" ใช่ไหม?`)) return;
+        await transact(next => {
+          const cur = getTables().filter(t => t.id !== id).map(({ id, type, max }) => ({ id, type, max }));
+          next.storeSettings = { ...(next.storeSettings || {}), tables: cur };
+          logSettingsAudit(next, 'ลบโต๊ะลูกค้า', id);
+        });
+        syncDynamicLabels();
+        renderSettings();
+        showToast(`ลบโต๊ะ ${id} แล้ว`);
+      };
+    });
 
     const promos = allPromosMap();
     $('set-promos-body').innerHTML = Object.entries(promos).map(([id, p]) => {
@@ -5288,6 +5381,72 @@ import {
       ? filtered.slice(0, 100).map(e => `<tr><td>${formatThaiDate(new Date(e.at))} ${formatTime(e.at)}</td><td>${html(e.actor)}</td><td>${html(e.kind)}</td><td>${html(e.detail)}</td></tr>`).join('')
       : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีประวัติรายการ</td></tr>';
   }
+
+  $('set-add-table').onclick = () => {
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่เพิ่มโต๊ะได้');
+    $('modal-title').textContent = 'เพิ่มโต๊ะลูกค้าใหม่';
+    const badge = $('modal-status');
+    badge.className = 'status-badge free';
+    badge.textContent = 'โต๊ะ';
+    const nextRegNum = getTables().filter(t => t.type !== 'private').length + 1;
+    $('modal-body').innerHTML = `
+      <label class="field-label" style="margin-bottom:10px">รหัสโต๊ะ (เช่น T08, PV02)
+        <input type="text" id="tb-new-id" value="T${String(nextRegNum).padStart(2, '0')}" maxlength="12">
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+        <label class="field-label" style="margin-bottom:0">ประเภทโต๊ะ
+          <select id="tb-new-type">
+            <option value="regular">โต๊ะปกติ</option>
+            <option value="private">ห้อง Private</option>
+          </select>
+        </label>
+        <label class="field-label" style="margin-bottom:0">จำนวนที่นั่งรองรับ
+          <input type="number" id="tb-new-max" min="2" max="40" value="12">
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-green" id="tb-new-save">บันทึกโต๊ะ</button>
+        <button type="button" class="btn-ghost" id="tb-new-cancel">ยกเลิก</button>
+      </div>
+    `;
+    $('tb-new-save').onclick = async () => {
+      const id = $('tb-new-id').value.trim().toUpperCase();
+      const type = $('tb-new-type').value === 'private' ? 'private' : 'regular';
+      const max = Math.max(2, Math.min(40, Math.round(Number($('tb-new-max').value) || 12)));
+      if (!/^[A-Z0-9_-]{2,12}$/.test(id)) return showToast('รหัสโต๊ะใช้ A-Z, 0-9, _ - ยาว 2–12 ตัว');
+      if (getTables().some(t => t.id === id)) return showToast(`มีรหัสโต๊ะ ${id} อยู่แล้ว`);
+      await transact(next => {
+        const cur = getTables().map(({ id, type, max }) => ({ id, type, max }));
+        cur.push({ id, type, max });
+        next.storeSettings = { ...(next.storeSettings || {}), tables: cur };
+        logSettingsAudit(next, 'เพิ่มโต๊ะลูกค้า', `${id} (${type === 'private' ? 'Private' : 'ปกติ'} · ${max} คน)`);
+      });
+      closeTagModal();
+      syncDynamicLabels();
+      renderSettings();
+      showToast(`เพิ่มโต๊ะ ${id} แล้ว`);
+    };
+    $('tb-new-cancel').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  };
+
+  $('set-save-tags').onclick = async () => {
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่ปรับจำนวนป้ายได้');
+    const count = Math.round(Number($('set-tag-count').value));
+    if (!Number.isInteger(count) || count < 10 || count > 500) {
+      return showToast('กรุณาระบุจำนวนป้ายระหว่าง 10 ถึง 500');
+    }
+    const maxActive = Math.max(0, ...Object.keys(state.sessions || {}).map(Number));
+    if (count < maxActive) {
+      return showToast(`ลดไม่ได้ เพราะยังมีลูกค้าใช้ป้ายหมายเลข ${String(maxActive).padStart(2, '0')} อยู่`);
+    }
+    await transact(next => {
+      next.storeSettings = { ...(next.storeSettings || {}), tagCount: count };
+      logSettingsAudit(next, 'ปรับจำนวนป้ายลูกค้า', `01–${String(count).padStart(2, '0')}`);
+    });
+    syncDynamicLabels();
+    showToast(`บันทึกจำนวนป้ายเป็น ${count} ป้ายแล้ว`);
+  };
 
   $('set-add-user').onclick = () => openStaffModal(null);
   $('set-add-promo').onclick = openPromoModal;
@@ -5398,11 +5557,12 @@ import {
     e.preventDefault();
     const normalized = thaiToEnBarcode($('ci-search').value);
     const num = parseInt(normalized.replace(/[^0-9]/g, ''), 10);
-    if (num >= 1 && num <= TAG_COUNT) {
+    const maxTag = getTagCount();
+    if (num >= 1 && num <= maxTag) {
       toggleCiTag(num);
       $('ci-search').value = '';
     } else {
-      showToast('กรุณากรอกเลขป้าย 01–50');
+      showToast(`กรุณากรอกเลขป้าย 01–${String(maxTag).padStart(2, '0')}`);
     }
   });
 

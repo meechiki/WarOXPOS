@@ -163,7 +163,7 @@ test('Save Pass stays deferred before Owner sign-off, recognizes completed visit
   reservePass(state,session,{memberId:member.memberId,memberPackageId:pack.memberPackageId,ownerVerified:true},'staff');
   const usage = completePass(state,session,'staff',now+60000);
   assert.equal(passRecognition(state,day).balances[0].balance,bill.total*100);
-  assert.throws(()=>configureFinance(state,{policy:'confirm',from:day},'manager',now),/สิทธิ์/);
+  assert.throws(()=>configureFinance(state,{policy:'confirm',from:day},'staff',now),/สิทธิ์/);
   configureFinance(state,{policy:'confirm',from:day},'owner',now);
   assert.equal(passRecognition(state,day).entries.length,1);
   const amount = passRecognition(state,day).entries[0].amount;

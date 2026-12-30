@@ -384,7 +384,7 @@ export function decideClosingCorrection(state,id,approve,note,actor,now) {
 }
 
 export function setClosingReminder(state,minutes,actor) {
-  if (!['owner','mee'].includes(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์ตั้งแจ้งเตือน');
+  if (!['owner','mee','manager'].includes(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์ตั้งแจ้งเตือน');
   const number=Number(minutes);
   if (!Number.isInteger(number)||number<0||number>180||!text(minutes)) throw new Error('กรอกจำนวน 0 ถึง 180 นาที');
   state.cashClosing.reminderMinutes=number;

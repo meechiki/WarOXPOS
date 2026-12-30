@@ -1,5 +1,6 @@
 import { normalizePhone, shopDateTime } from '../domain/membership.mjs';
 import { canApproveFinance, canViewFinance } from '../domain/finance.mjs';
+import { ensureOpenBusinessDay } from '../domain/cash-closing.mjs';
 import { fetchGuideGames, guideLibraryUrl } from '../domain/rental-catalog.mjs';
 import {
   RENTAL_DAY, rentalDateTime, rentalCatalog, rentalMaster, importRentalCatalog, syncRentalGuide, configureRentalGame, saveRentalCopy,
@@ -144,7 +145,10 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   }
 
   function mutate(handler) {
-    return transact(state=>handler(state,getRole(),Date.now()));
+    return transact(state=>{
+      ensureOpenBusinessDay(state,getRole(),Date.now());
+      return handler(state,getRole(),Date.now());
+    });
   }
 
   async function act(handler,after) {

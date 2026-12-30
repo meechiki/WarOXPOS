@@ -43,7 +43,7 @@ test('only administrators edit members and a phone cannot be assigned to two mem
   const member = createMember(state);
   addMember(state, { name: 'อีกคน', phone: '0800000002' }, 'manager', monday);
   const update = { name: 'ชื่อใหม่', phone: '0800000003' };
-  for (const role of ['staff', 'manager']) assert.throws(() => editMember(state, member.memberId, update, role), /ไม่มีสิทธิ์/);
+  assert.throws(() => editMember(state, member.memberId, update, 'staff'), /ไม่มีสิทธิ์/);
   assert.throws(() => editMember(state, member.memberId, { ...update, phone: '0800000002' }, 'mee'), /มีสมาชิกแล้ว/);
   assert.equal(editMember(state, member.memberId, update, 'mee').phone, update.phone);
   assert.equal(editMember(state, member.memberId, update, 'owner').name, update.name);
@@ -194,7 +194,7 @@ test('import validates mappings, member IDs, duplicates, allowance, dates and ro
   assert.deepEqual(entries.filter(entry => !entry.error).map(entry => entry.member.memberId), ['MB0006', 'MB0005']);
   assert.throws(() => previewImport(state, rows, { ...mapping, phone: 1 }, monday), /คนละคอลัมน์/);
   assert.equal(state.members.length, 1);
-  assert.throws(() => importMembers(state, rows, mapping, 'manager', monday), /ไม่มีสิทธิ์/);
+  assert.throws(() => importMembers(state, rows, mapping, 'staff', monday), /ไม่มีสิทธิ์/);
   importMembers(state, rows, mapping, 'owner', monday);
   assert.equal(state.members.length, 3);
   assert.equal(state.members[0].phone, '0800000001');

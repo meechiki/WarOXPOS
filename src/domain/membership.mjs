@@ -21,7 +21,7 @@ export const statusLabels = {
 };
 
 const operators = ['mee', 'owner', 'manager', 'staff'];
-const administrators = ['mee', 'owner'];
+const administrators = ['mee', 'owner', 'manager'];
 export const canManageMembers = role => administrators.includes(role);
 export const canRestorePass = role => role === 'manager' || canManageMembers(role);
 
