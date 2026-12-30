@@ -2315,7 +2315,6 @@ td {
               <option value="today">วันนี้</option>
               <option value="7d" selected>ย้อนหลัง 7 วัน</option>
               <option value="30d">ย้อนหลัง 30 วัน</option>
-              <option value="2026">ปี 2569</option>
               <option value="all">ทั้งหมด</option>
             </select>
             <select id="rep-acct" aria-label="หมวดบัญชี">
@@ -5089,37 +5088,62 @@ import {
 
   // ---- 11 Reports & 12 Settings / Audit Log ----
   let settingsTab = 'staff';
+  let reportCalendarYear = '';
 
-  function filterReportSales() {
-    const range = $('rep-range')?.value || '7d';
-    const acct = $('rep-acct')?.value || 'all';
-    const now = Date.now();
+  function renderReportYears(now) {
+    reportCalendarYear = shopDateTime(now).date.slice(0, 4);
+    const years = new Set([reportCalendarYear]);
+    if (state.reportHistory2026?.sales?.length) years.add(String(historyYear));
+    for (const { at } of state.salesHistory || []) {
+      if (Number.isFinite(at)) years.add(shopDateTime(at).date.slice(0, 4));
+    }
+
+    const select = $('rep-range');
+    const options = [...select.querySelectorAll('[data-report-year]')];
+    const ordered = [...years].sort((a, b) => Number(b) - Number(a));
+    if (options.length === ordered.length && options.every((option, i) => option.value === ordered[i])) return;
+
+    const selected = select.value;
+    const all = select.querySelector('option[value="all"]');
+    options.forEach(option => option.remove());
+    for (const year of ordered) {
+      const option = new Option(`ปี ${Number(year) + 543}`, year);
+      option.dataset.reportYear = '';
+      all.before(option);
+    }
+    select.value = [...select.options].some(option => option.value === selected) ? selected : '7d';
+  }
+
+  function reportFilters(now) {
+    const range = $('rep-range').value || '7d';
+    const year = /^\d{4}$/.test(range) ? range : '';
+    return { range, year, account: $('rep-acct').value, now };
+  }
+
+  function filterReportSales({ range, year, account, now }) {
     const startCut = range === 'today'
       ? new Date(now).setHours(0, 0, 0, 0) - 5 * 3600000
       : range === '7d' ? now - 7 * 86400000
       : range === '30d' ? now - 30 * 86400000
       : 0;
     return (state.salesHistory || []).filter(s => {
-      if (s.at < startCut) return false;
-      if (range === '2026' && !shopDateTime(s.at).date.startsWith('2026-')) return false;
-      if (acct !== 'all' && s.account !== acct) return false;
+      if (!Number.isFinite(s.at) || s.at < startCut) return false;
+      if (year && !shopDateTime(s.at).date.startsWith(`${year}-`)) return false;
+      if (account !== 'all' && s.account !== account) return false;
       return true;
     });
   }
 
-  function filterReportHistory() {
+  function filterReportHistory({ range, year, account, now }) {
     const archive = state.reportHistory2026;
-    if (!archive) return [];
-    const range = $('rep-range').value;
-    const group = $('rep-acct').value;
-    const now = Date.now();
+    if (!archive || (year && year !== String(historyYear))) return [];
     const today = shopDateTime(now).date;
     const from = range === 'today' ? today : range === '7d' || range === '30d'
       ? shopDateTime(now - Number.parseInt(range,10)*86400000).date : '';
     const active = prepareReportHistory(archive,state.salesHistory || [],at=>shopDateTime(at).date,false);
     return active.sales.filter(([day,unit])=>{
       const date = `${historyYear}-${day}`;
-      return date >= from && date <= today && (group === 'all' || group === historyGroups[unit]);
+      return date >= from && date <= today && (account === 'all' || account === historyGroups[unit]);
     });
   }
 
@@ -5144,8 +5168,11 @@ import {
   }
 
   function renderReports() {
-    const rows = filterReportSales();
-    const history = filterReportHistory();
+    const now = Date.now();
+    renderReportYears(now);
+    const filters = reportFilters(now);
+    const rows = filterReportSales(filters);
+    const history = filterReportHistory(filters);
     let unknown = 0, liveTotal = 0;
     let total = 0, bg = 0, food = 0, cash = 0, transfer = 0, mixed = 0;
     const byDay = new Map();
@@ -5231,18 +5258,18 @@ import {
   }
 
   function exportReportsCsv() {
-    const rows = filterReportSales();
-    const history = filterReportHistory();
+    const filters = reportFilters(Date.now());
+    const rows = filterReportSales(filters);
+    const history = filterReportHistory(filters);
     const channels = {cash:'เงินสด',transfer:'เงินโอน',mixed:'ผสม',unknown:'ไม่ระบุ'};
     const header = ['เลขบิล', 'วันที่เวลา', 'หมวดบัญชี', 'ช่องทางชำระ', 'ยอดรวม', 'ผู้รับชำระ', 'ที่มา', 'สินค้า', 'แถวในชีต'];
-    const lines = rows.map(s => [
-      s.id || '',
-      `${formatThaiDate(new Date(s.at))} ${formatTime(s.at)}`,
-      ACCOUNT_LABEL[s.account] || s.account || '',
-      channels[s.method] || channels.unknown,
-      s.total || 0,
-      s.by || '', 'POS', '', ''
-    ]);
+    const lines = rows.map(s => {
+      const { date, time } = shopDateTime(s.at);
+      const [year, month, day] = date.split('-').map(Number);
+      return [s.id || '', `${day} ${TH_MONTHS[month - 1]} ${year + 543} ${time.slice(0, 5)}`,
+        ACCOUNT_LABEL[s.account] || s.account || '', channels[s.method] || channels.unknown,
+        s.total || 0, s.by || '', 'POS', '', ''];
+    });
     for (const [day,unit,channel,value,,name,sheet,row] of history) lines.push([
       '', `${historyYear}-${day}`, ACCOUNT_LABEL[historyGroups[unit]], channels[historyChannels[channel]], value/100,
       '', state.reportHistory2026.sheets[sheet], state.reportHistory2026.names[name], row
@@ -5809,7 +5836,11 @@ import {
     if (!canManageAll(currentRole())) return;
     openReportHistoryImport({getState:()=>state, dateOf:at=>shopDateTime(at).date, isConnected:()=>fbConnected,
       save:change=>transact(change,{syncHistory:true}), close:closeTagModal, showToast,
-      refresh:()=>{$('rep-range').value='2026';goTo('reports');}});
+      refresh:()=>{
+        renderReportYears(Date.now());
+        $('rep-range').value = String(historyYear);
+        goTo('reports');
+      }});
   };
   document.querySelectorAll('.set-tab').forEach(btn => {
     btn.onclick = () => {
@@ -5930,6 +5961,7 @@ import {
     const now = Date.now();
     $('top-date').textContent = formatThaiDate(new Date(now));
     renderBusinessDay(now);
+    if (currentNav === 'reports' && shopDateTime(now).date.slice(0, 4) !== reportCalendarYear) renderReports();
     const navBadge = $('nav-checkin-badge');
     if (navBadge) {
       const activeList = Object.values(state.sessions || {});
