@@ -21,6 +21,30 @@ const timestamp = time => time ? new Intl.DateTimeFormat('th-TH', {
   timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short'
 }).format(time) : '—';
 const today = () => shopDateTime(Date.now()).date;
+const isoToDmy = iso => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+};
+const dmyToIso = input => {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+const dateField = (name, label, isoValue = '', extra = '') =>
+  input(name, label, isoToDmy(isoValue), `type="text" inputmode="numeric" placeholder="31/12/2026" maxlength="10" autocomplete="off" ${extra}`);
+const earliestExpiry = (state, productId) => {
+  const dates = state.stockLots
+    .filter(lot => lot.productId === productId && lot.quantity > 0 && lot.expiryDate)
+    .map(lot => lot.expiryDate)
+    .sort();
+  return dates[0] || '';
+};
 const option = (key, label, selected) => `<option value="${html(key)}"${key === selected ? ' selected' : ''}>${html(label)}</option>`;
 const options = (entries, selected) => Object.entries(entries).map(([key, label]) => option(key, label, selected)).join('');
 const input = (name, label, value = '', attributes = '') => `<label class="field-label">${label}<input name="${name}" value="${html(value)}" ${attributes}></label>`;
@@ -247,16 +271,24 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   }
 
   function renderCatalog() {
-    panel.innerHTML = `<div class="inventory-actions">${button('inventory-add','เพิ่มสินค้า','btn-primary')}
-      ${button('inventory-categories','จัดการหมวดหมู่')}${button('inventory-import','นำเข้าข้อมูล')}${button('inventory-export','ส่งออก CSV')}</div>
+    panel.innerHTML = `<div class="inventory-actions inventory-catalog-top">
+        ${button('inventory-add','+ เพิ่มสินค้า','btn-primary')}
+        <details class="inventory-more-menu">
+          <summary class="btn-ghost">เพิ่มเติม ▾</summary>
+          <div class="inventory-more-list">
+            ${button('inventory-categories','จัดการหมวดหมู่')}
+            ${button('inventory-import','นำเข้า CSV')}
+            ${button('inventory-export','ส่งออก CSV')}
+          </div>
+        </details>
+      </div>
       <div class="inventory-filters">
-        ${input('catalog-query', 'ค้นหาหรือสแกนบาร์โค้ด', filters.q, 'type="search" autocomplete="off" placeholder="ชื่อสินค้า, SKU หรือบาร์โค้ด"')}
+        ${input('catalog-query', 'ค้นหาหรือสแกนบาร์โค้ด', filters.q, 'type="search" autocomplete="off" placeholder="ชื่อสินค้า หรือบาร์โค้ด"')}
         ${select('catalog-category','หมวดหมู่',categoryOptions(filters.category,'ทุกหมวดหมู่'))}
         ${select('catalog-status','สถานะ',options({ '': 'ทุกสถานะ', ...statuses }, filters.status))}
         ${select('catalog-sort','เรียงตาม',options({ name: 'ชื่อสินค้า', stock: 'ยอดคงเหลือน้อยก่อน', update: 'แก้ไขล่าสุด' }, filters.sort))}
       </div><div class="table-wrap" tabindex="0" aria-label="ตารางรายการสินค้า"><table class="inventory-catalog">
-      <thead><tr><th>สินค้า / SKU</th><th>บาร์โค้ด / หมวดหมู่</th><th>ราคาขาย</th><th>ทุนเฉลี่ย</th>
-      <th>คงเหลือรวม</th><th>ขั้นต่ำ</th><th>สถานะ</th><th class="inventory-action-column">จัดการ</th></tr></thead>
+      <thead><tr><th>สินค้า</th><th>ราคาขาย</th><th>คงเหลือ</th><th>สถานะ</th><th class="inventory-action-column">จัดการ</th></tr></thead>
       <tbody id="inventory-products"></tbody></table></div>`;
     const controls = { q: 'query', category: 'category', status: 'status', sort: 'sort' };
     for (const [key, name] of Object.entries(controls)) {
@@ -316,22 +348,75 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     };
   }
 
+  function quickRestockDialog(productId) {
+    const state = getState();
+    const product = state.products.find(entry => entry.id === productId);
+    if (!product || product.isArchived) return;
+    const sources = new Map(["Makro", "Lotus's", "7-Eleven", ...state.suppliers.map(entry => entry.name)].map(name =>
+      [name.toLowerCase(), name]));
+    const form = modalForm('เติมของด่วน · ' + product.name, `
+      <p class="inventory-note">คงเหลือปัจจุบัน <strong>${amount(product.stock + product.reserveStock)} ${html(product.baseUnit)}</strong></p>
+      <div class="inventory-row">
+        ${input('quantity', `จำนวนที่เติม (${html(product.baseUnit)})`, 1, 'type="number" min="1" step="1" required')}
+        ${dateField('expiryDate', 'วันหมดอายุ (ถ้ามี)', '')}
+      </div>
+      ${input('source', 'ซื้อจากร้านไหน (ไม่บังคับ)', '', 'type="text" list="quick-restock-sources" maxlength="100" placeholder="เช่น Makro, Lotus\'s, 7-Eleven"')}
+      <datalist id="quick-restock-sources">${[...sources.values()].map(name => option(name, name)).join('')}</datalist>`,
+    'บันทึกเติมของ',
+    form => {
+      const expiryRaw = value(form, 'expiryDate').trim();
+      const expiryIso = expiryRaw ? dmyToIso(expiryRaw) : '';
+      if (expiryRaw && !expiryIso) throw new Error('รูปแบบวันหมดอายุไม่ถูกต้อง ใช้ dd/mm/yyyy (เช่น 31/12/2026)');
+      return transact(next => receiveCombinedStock(next, {
+        id: newId('REC'),
+        receivedDate: today(),
+        source: value(form, 'source').trim() || 'ไม่ระบุร้าน',
+        items: [{
+          productId: product.id,
+          quantity: value(form, 'quantity'),
+          unit: product.baseUnit,
+          factor: 1,
+          packageCost: '',
+          expiryDate: expiryIso
+        }]
+      }, getRole(), Date.now()));
+    },
+    receipt => {
+      render();
+      const qty = receipt.items[0]?.quantity ?? '';
+      showToast(`เติม ${product.name} +${qty} ${product.baseUnit} แล้ว`);
+    });
+    const qtyInput = field(form, 'quantity');
+    qtyInput.focus();
+    qtyInput.select();
+  }
+
   function drawCatalogRows() {
     const state = getState();
-    $('inventory-products').innerHTML = filteredProducts().map(product => `<tr data-product-id="${html(product.id)}">
-      <td><button type="button" class="inventory-product-name" data-product-action="details">${html(product.name)}</button><br><small>${html(product.sku)}</small></td>
-      <td>${html(product.barcode || '—')}<br><small class="product-category" data-category="${html(product.category)}">${html(state.categories.find(cat => cat.id === product.category)?.label)}</small></td>
-      <td>${money(product.price)}</td><td>${money(product.averageCost)}</td>
-      <td>${amount(product.stock + product.reserveStock)} ${html(product.baseUnit)}</td>
-      <td>${amount(product.lowThreshold)}</td><td>${badges(inventoryStatuses(state, product))}</td>
-      <td class="inventory-action-column"><div class="inventory-row-actions">
-        <button type="button" class="row-btn" data-product-action="edit">แก้ไขสินค้า</button>
-        <button type="button" class="row-btn inventory-delete" data-product-action="archive">${product.isArchived ? 'กู้คืนสินค้า' : 'ลบสินค้า'}</button>
-        <button type="button" class="row-btn" data-product-action="history">ประวัติ</button>
-        <button type="button" class="row-btn" data-product-action="barcode">บาร์โค้ด</button>
-      </div></td></tr>`).join('') || '<tr><td colspan="8">ไม่พบสินค้า</td></tr>';
+    const todayIso = today();
+    $('inventory-products').innerHTML = filteredProducts().map(product => {
+      const catLabel = state.categories.find(cat => cat.id === product.category)?.label || '';
+      const expiry = earliestExpiry(state, product.id);
+      const expiryClass = expiry && expiry < todayIso ? 'inventory-expiry expired' : 'inventory-expiry';
+      const expiryHtml = expiry ? ` · <span class="${expiryClass}">หมดอายุ ${html(isoToDmy(expiry))}</span>` : '';
+      const totalStock = product.stock + product.reserveStock;
+      return `<tr data-product-id="${html(product.id)}">
+        <td>
+          <button type="button" class="inventory-product-name" data-product-action="details">${html(product.name)}</button>
+          <br><small class="product-category" data-category="${html(product.category)}">${html(catLabel)}</small>${expiryHtml}
+        </td>
+        <td><strong>${money(product.price)}</strong></td>
+        <td><strong>${amount(totalStock)}</strong> ${html(product.baseUnit)}</td>
+        <td>${badges(inventoryStatuses(state, product))}</td>
+        <td class="inventory-action-column"><div class="inventory-row-actions">
+          ${product.isArchived ? '' : '<button type="button" class="row-btn inventory-restock-btn" data-product-action="restock">+ เติมของ</button>'}
+          <button type="button" class="row-btn" data-product-action="edit">แก้ไข</button>
+          <button type="button" class="row-btn inventory-delete" data-product-action="archive">${product.isArchived ? 'กู้คืน' : 'ลบ'}</button>
+        </div></td></tr>`;
+    }).join('') || '<tr><td colspan="5">ไม่พบสินค้า</td></tr>';
     const actions = {
       details: productDetail,
+      restock: quickRestockDialog,
       edit: productForm,
       archive: archiveDialog,
       history: showProductHistory,
@@ -398,7 +483,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       <strong>ล็อตคงเหลือ · เรียงตามวันหมดอายุ (FEFO)</strong>
       <table><thead><tr><th>ล็อต / อ้างอิง</th><th>จำนวน</th><th>หมดอายุ</th></tr></thead>
         <tbody>${lots.map(lot => `<tr><td>${html(lot.id)}<br><small>${html(lot.referenceId)}</small></td>
-          <td>${amount(lot.quantity)}</td><td>${html(lot.expiryDate || '—')} ${lot.expiryDate && lot.expiryDate < today() ? '<span class="status-badge checkout">หมดอายุ</span>' : ''}</td></tr>`).join('') ||
+          <td>${amount(lot.quantity)}</td><td>${html(lot.expiryDate ? isoToDmy(lot.expiryDate) : '—')} ${lot.expiryDate && lot.expiryDate < today() ? '<span class="status-badge checkout">หมดอายุ</span>' : ''}</td></tr>`).join('') ||
           '<tr><td colspan="3">ไม่มีล็อตคงเหลือ</td></tr>'}</tbody></table>
       </div><div class="modal-actions">${button('inventory-edit','แก้ไขสินค้า','btn-primary')}
       ${product.barcode ? button('inventory-label','ฉลากบาร์โค้ด') : ''}${button('inventory-product-history','ดูประวัติสินค้า')}${closeButton}</div>`);
@@ -543,18 +628,18 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
 
   function renderReceiving() {
     const reference = newId('REC');
-    const sources = new Map(["Makro", "Lotus's", ...getState().suppliers.map(entry => entry.name)].map(name =>
+    const sources = new Map(["Makro", "Lotus's", "7-Eleven", ...getState().suppliers.map(entry => entry.name)].map(name =>
       [name.toLowerCase(), name]));
     panel.innerHTML = `<div class="card-head"><h3>รับสินค้าเข้า</h3></div><div class="inventory-flow">
       <form id="inventory-receiving-form" class="inventory-form">
-        <div class="inventory-row">
-          ${input('receivedDate','วันที่ได้รับสินค้า',today(),'type="date" required')}
-          ${input('source','ซื้อจากร้านไหน','','type="text" list="receiving-sources" maxlength="100" placeholder="เช่น Makro หรือ Lotus’s" required')}
-          <datalist id="receiving-sources">${[...sources.values()].map(name => option(name, name)).join('')}</datalist>
-        </div>
-        ${scannerInput('สแกนบาร์โค้ดสินค้าที่รับ')}
+        ${scannerInput('1) สแกนบาร์โค้ด หรือเลือกสินค้าด้านล่าง')}
         <div data-stock-lines></div>
         <div class="inventory-actions"><button type="button" class="btn-ghost" data-add-line>+ เพิ่มรายการรับ</button></div>
+        <div class="inventory-row">
+          ${dateField('receivedDate','วันที่ได้รับสินค้า',today(),'required')}
+          ${input('source','ซื้อจากร้านไหน (ไม่บังคับ)','','type="text" list="receiving-sources" maxlength="100" placeholder="เช่น Makro, Lotus\'s, 7-Eleven"')}
+          <datalist id="receiving-sources">${[...sources.values()].map(name => option(name, name)).join('')}</datalist>
+        </div>
         <details class="inventory-optional"><summary>การชำระเงิน (ถ้ามี)</summary>
           ${purchaseFields({ optional: true })}
         </details>
@@ -567,12 +652,12 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
           <button type="button" class="row-btn" data-create-receiving-product>+ สร้างสินค้าใหม่</button>
         </div>
         ${input('quantity','จำนวนที่ได้รับ',1,'type="number" min="1" step="1" required')}
+        ${dateField('expiryDate','วันหมดอายุ (ถ้ามี)','')}
       </div><p data-receiving-unit class="inventory-note" hidden></p>
-      <details class="inventory-optional"><summary>หน่วยรับ ราคาทุน และวันหมดอายุ (ถ้ามี)</summary>
+      <details class="inventory-optional"><summary>หน่วยรับ และราคาทุน (ถ้ามี)</summary>
         <div class="inventory-row">
           ${select('unit','หน่วยที่รับ',option('','เลือกสินค้าก่อน'))}
           ${input('packageCost','ทุนต่อหน่วยที่รับ (บาท)','','type="number" min="0" step="0.01"')}
-          ${input('expiryDate','วันหมดอายุ','','type="date"')}
         </div>
       </details>`, line => {
       const productControl = line.querySelector('[name=productId]');
@@ -634,35 +719,45 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         else selectReceivedProduct(freeLine(), product, true);
       }, barcode)
     });
-    guardForm(form, form => transact(state => {
-      const actor = getRole();
-      const now = Date.now();
-      const receipt = receiveCombinedStock(state, {
-        id: reference, receivedDate: value(form,'receivedDate'), source: value(form,'source'),
-        items: list().map(line => ({
-          productId: lineValue(line,'productId'), quantity: lineValue(line,'quantity'), unit: lineValue(line,'unit'),
+    guardForm(form, form => {
+      const receivedIso = dmyToIso(value(form, 'receivedDate'));
+      if (!receivedIso) throw new Error('รูปแบบวันที่ได้รับสินค้าไม่ถูกต้อง ใช้ dd/mm/yyyy (เช่น 31/12/2026)');
+      const items = list().map(line => {
+        const expRaw = lineValue(line, 'expiryDate').trim();
+        const expIso = expRaw ? dmyToIso(expRaw) : '';
+        if (expRaw && !expIso) throw new Error('รูปแบบวันหมดอายุไม่ถูกต้อง ใช้ dd/mm/yyyy (เช่น 31/12/2026)');
+        return {
+          productId: lineValue(line, 'productId'), quantity: lineValue(line, 'quantity'), unit: lineValue(line, 'unit'),
           factor: Number(line.querySelector('[name=unit]').selectedOptions[0]?.dataset.factor),
-          packageCost: lineValue(line,'packageCost'), expiryDate: lineValue(line,'expiryDate')
-        }))
-      }, actor, now);
-      const payment = Object.fromEntries(new FormData(form));
-      if (payment.status) registerPurchase(state, receipt.id, { ...payment, unit: payment.purchaseUnit }, actor, now);
-      return receipt;
-    }), receipt => {
+          packageCost: lineValue(line, 'packageCost'), expiryDate: expIso
+        };
+      });
+      const sourceName = value(form, 'source').trim() || 'ไม่ระบุร้าน';
+      return transact(state => {
+        const actor = getRole();
+        const now = Date.now();
+        const receipt = receiveCombinedStock(state, {
+          id: reference, receivedDate: receivedIso, source: sourceName, items
+        }, actor, now);
+        const payment = Object.fromEntries(new FormData(form));
+        if (payment.status) registerPurchase(state, receipt.id, { ...payment, unit: payment.purchaseUnit }, actor, now);
+        return receipt;
+      });
+    }, receipt => {
       render();
-      showToast(`บันทึกรับสินค้าจาก ${receipt.supplierName} แล้ว (${receipt.items.length} รายการ)`);
+      showToast(`บันทึกรับสินค้าแล้ว (${receipt.items.length} รายการ${receipt.supplierName !== 'ไม่ระบุร้าน' ? ' · ' + receipt.supplierName : ''})`);
     });
   }
 
   function receivingDetail(receipt) {
     const hasCosts = receipt.totalCost !== null;
-    showModal('รายการรับสินค้า', `<p>${html(receipt.receivedDate)} · ${html(receipt.supplierName)} · ${html(actor(receipt.receivedBy))}</p>
+    showModal('รายการรับสินค้า', `<p>${html(isoToDmy(receipt.receivedDate))} · ${html(receipt.supplierName)} · ${html(actor(receipt.receivedBy))}</p>
       ${receipt.evidence || receipt.note ? `<p class="inventory-note">${evidenceLink(receipt.evidence)} · ${html(receipt.note || '')}</p>` : ''}
       <div class="inventory-documents">${receipt.items.map(item => `<div class="inventory-card"><strong>${html(item.productName)}</strong>
       · ${amount(item.quantity)} ${html(item.unit)}
       ${item.factor !== 1 ? ` · รวม ${amount(item.baseQuantity)} หน่วยหลัก` : ''}
       ${item.totalCost !== null ? ` · ${money(item.totalCost)}` : ''}
-      ${item.expiryDate ? ' · หมดอายุ ' + html(item.expiryDate) : ''}</div>`).join('')}</div>
+      ${item.expiryDate ? ' · หมดอายุ ' + html(isoToDmy(item.expiryDate)) : ''}</div>`).join('')}</div>
       ${hasCosts ? `<p>ทุนรวมเฉพาะรายการที่ระบุ ${money(receipt.totalCost)}</p>` : ''}
       <div class="modal-actions">${closeButton}</div>`);
   }
@@ -898,8 +993,8 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       },ledger.mode))}
       ${movements ? `${input('history-q','ค้นหาประวัติ',ledger.q,'type="search" placeholder="ชื่อสินค้า หรือเลขอ้างอิง"')}
         <div class="inventory-history-dates" role="group" aria-label="ช่วงวันที่">
-          ${input('history-from','ตั้งแต่วันที่',ledger.from,'type="date"')}
-          ${input('history-to','ถึงวันที่',ledger.to,'type="date"')}
+          ${dateField('history-from','ตั้งแต่วันที่',ledger.from)}
+          ${dateField('history-to','ถึงวันที่',ledger.to)}
         </div>` : ''}
     </div>
     ${movements ? `<details class="inventory-history-more">
@@ -927,8 +1022,15 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       };
       updateAdvancedCount();
       for (const key of ['q','type','location','role','from','to']) {
-        panel.querySelector(`[name="history-${key}"]`).addEventListener(key === 'q' ? 'input' : 'change', event => {
-          ledger[key] = event.target.value;
+        const isDate = key === 'from' || key === 'to';
+        panel.querySelector(`[name="history-${key}"]`).addEventListener(key === 'q' || isDate ? 'input' : 'change', event => {
+          if (isDate) {
+            const iso = dmyToIso(event.target.value);
+            if (event.target.value.trim() && !iso) return;
+            ledger[key] = iso || '';
+          } else {
+            ledger[key] = event.target.value;
+          }
           updateAdvancedCount();
           drawHistory();
         });
@@ -962,7 +1064,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       });
     } else if (ledger.mode === 'receiving') {
       node.innerHTML = table(['เอกสาร','ร้านที่ซื้อ','วันที่รับ','ทุนรวม','เปิดเอกสาร'],state.stockReceivings.filter(record => !ledger.productId || record.items.some(item => item.productId === ledger.productId)).reverse().map(record => [
-        html(record.id),html(record.supplierName),html(record.receivedDate),money(record.totalCost),
+        html(record.id),html(record.supplierName),html(isoToDmy(record.receivedDate)),money(record.totalCost),
         `<button class="row-btn" data-receiving-doc="${html(record.id)}">รายละเอียด</button>`
       ]));
       node.querySelectorAll('[data-receiving-doc]').forEach(button => {

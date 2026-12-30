@@ -32,7 +32,43 @@
 .inventory-panel { min-height: 0; flex: 1; }
 .inventory-panel .table-wrap { flex: 1; min-height: 90px; }
 .inventory-panel table th { white-space: nowrap; }
-.inventory-catalog { min-width: 860px; }
+.inventory-catalog { min-width: 620px; }
+.inventory-catalog-top { align-items: center; }
+.inventory-more-menu { position: relative; }
+.inventory-more-menu > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.inventory-more-menu > summary::-webkit-details-marker { display: none; }
+.inventory-more-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: grid;
+  gap: 4px;
+  min-width: 170px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+}
+.inventory-more-list button { width: 100%; text-align: left; justify-content: flex-start; }
+.inventory-restock-btn {
+  background: var(--green-soft);
+  border-color: #bbf7d0;
+  color: var(--green-dark);
+}
+.inventory-restock-btn:hover { background: #bbf7d0; }
+.inventory-expiry { color: #b45309; font-weight: 600; }
+.inventory-expiry.expired { color: #b91c1c; font-weight: 700; }
 .inventory-ledger { min-width: 1030px; }
 .inventory-actions, .inventory-filters, .inventory-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .inventory-actions { margin-bottom: 10px; }
