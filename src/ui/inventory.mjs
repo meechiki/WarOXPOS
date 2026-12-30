@@ -630,7 +630,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     const reference = newId('REC');
     const sources = new Map(["Makro", "Lotus's", "7-Eleven", ...getState().suppliers.map(entry => entry.name)].map(name =>
       [name.toLowerCase(), name]));
-    panel.innerHTML = `<div class="card-head"><h3>รับสินค้าเข้า</h3></div><div class="inventory-flow">
+    panel.innerHTML = `<div class="card-head"><h3>รับสินค้าเข้า</h3>${button('inventory-receiving-new','+ สร้างสินค้าใหม่','btn-primary')}</div><div class="inventory-flow">
       <form id="inventory-receiving-form" class="inventory-form">
         ${scannerInput('1) สแกนบาร์โค้ด หรือเลือกสินค้าด้านล่าง')}
         <div data-stock-lines></div>
@@ -647,10 +647,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       </form></div>`;
     const form = $('inventory-receiving-form');
     const list = lineEditor(form, () => `<div class="inventory-row">
-        <div class="inventory-receiving-product">
-          ${select('productId','สินค้า',productOptions())}
-          <button type="button" class="row-btn" data-create-receiving-product>+ สร้างสินค้าใหม่</button>
-        </div>
+        ${select('productId','สินค้า',productOptions())}
         ${input('quantity','จำนวนที่ได้รับ',1,'type="number" min="1" step="1" required')}
         ${dateField('expiryDate','วันหมดอายุ (ถ้ามี)','')}
       </div><p data-receiving-unit class="inventory-note" hidden></p>
@@ -678,9 +675,9 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         showUnit();
       };
       unit.onchange = showUnit;
-      line.querySelector('[data-create-receiving-product]').onclick = () => productForm(undefined, product => {
-        if (line.isConnected) selectReceivedProduct(line, product, true);
-      });
+    });
+    $('inventory-receiving-new').onclick = () => productForm(undefined, product => {
+      if (form.isConnected) selectReceivedProduct(freeLine(), product, true);
     });
     function freeLine() {
       const row = list().find(line => !lineValue(line,'productId'));
