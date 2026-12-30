@@ -2714,8 +2714,12 @@ import {
   function allPromosMap() {
     const map = {};
     const disabled = new Set(state.disabledPromos || []);
+    const deleted = new Set(state.deletedPromos || []);
+    const overrides = state.promoOverrides || {};
     for (const [k, v] of Object.entries(PROMOS)) {
-      map[k] = { ...v, id: k, active: !disabled.has(k), builtin: true };
+      if (deleted.has(k)) continue;
+      const ov = overrides[k] || {};
+      map[k] = { ...v, ...ov, id: k, active: !disabled.has(k), builtin: true };
     }
     for (const p of (state.customPromos || [])) {
       if (!p || !p.id) continue;
@@ -5201,35 +5205,61 @@ import {
     $('tag-modal').hidden = false;
   }
 
-  function openPromoModal() {
-    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่เพิ่มโปรโมชั่นได้');
-    $('modal-title').textContent = 'เพิ่มโปรโมชั่นค่าเล่น';
+  function openPromoModal(editId) {
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่จัดการโปรโมชั่นได้');
+    const existing = editId ? allPromosMap()[editId] : null;
+    const isFlat = existing ? (typeof existing.flat === 'number' || existing.isFree) : true;
+    const curAmount = existing ? (existing.isFree ? 0 : typeof existing.flat === 'number' ? existing.flat : existing.cap) : 100;
+    const isSpecial = Boolean(existing && (existing.isStudentPromo || existing.isPokerLate));
+    $('modal-title').textContent = existing ? 'แก้ไขโปรโมชั่นค่าเล่น' : 'เพิ่มโปรโมชั่นค่าเล่น';
     const badge = $('modal-status');
     badge.className = 'status-badge free';
     badge.textContent = 'โปรโมชั่น';
     $('modal-body').innerHTML = `
       <label class="field-label" style="margin-bottom:10px">ชื่อโปรโมชั่น
-        <input type="text" id="pr-label" placeholder="เช่น โปรวันเกิด เหมา ฿120">
+        <input type="text" id="pr-label" value="${existing ? html(existing.label) : ''}" placeholder="เช่น โปรวันเกิด เหมา ฿120">
       </label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
         <label class="field-label" style="margin-bottom:0">รูปแบบราคา
-          <select id="pr-type">
-            <option value="flat">เหมาคงที่ (บาท)</option>
-            <option value="hourly">รายชั่วโมง (฿50/ชม. + เพดาน)</option>
+          <select id="pr-type"${isSpecial ? ' disabled' : ''}>
+            <option value="flat"${isFlat ? ' selected' : ''}>เหมาคงที่ (บาท)</option>
+            <option value="hourly"${!isFlat ? ' selected' : ''}>รายชั่วโมง (฿50/ชม. + เพดาน)</option>
           </select>
         </label>
         <label class="field-label" style="margin-bottom:0">ราคา / เพดาน (บาท)
-          <input type="number" id="pr-amount" min="0" value="100">
+          <input type="number" id="pr-amount" min="0" value="${curAmount}"${isSpecial ? ' disabled' : ''}>
         </label>
       </div>
       <label class="field-label" style="margin-bottom:12px">เวลาผ่อนผัน (นาที)
-        <input type="number" id="pr-grace" min="0" max="60" value="10">
+        <input type="number" id="pr-grace" min="0" max="60" value="${existing ? (existing.grace ?? 10) : 10}">
       </label>
       <div class="modal-actions">
-        <button type="button" class="btn-green" id="pr-save">บันทึกโปรโมชั่น</button>
+        <button type="button" class="btn-green" id="pr-save">${existing ? 'บันทึกการแก้ไข' : 'บันทึกโปรโมชั่น'}</button>
+        ${existing && existing.id !== 'general' ? '<button type="button" class="btn-danger" id="pr-delete">ลบโปรโมชั่น</button>' : ''}
         <button type="button" class="btn-ghost" id="pr-cancel">ยกเลิก</button>
       </div>
     `;
+    if ($('pr-delete')) {
+      $('pr-delete').onclick = async () => {
+        if (Object.values(state.sessions || {}).some(s => s.promo === existing.id)) {
+          return showToast('มีลูกค้ากำลังใช้โปรโมชั่นนี้ ลบไม่ได้ (กดปิดแทนได้ครับ)');
+        }
+        if (!confirm(`ลบโปรโมชั่น "${existing.label}" ใช่ไหม?`)) return;
+        await transact(next => {
+          if (existing.builtin) {
+            next.deletedPromos ??= [];
+            if (!next.deletedPromos.includes(existing.id)) next.deletedPromos.push(existing.id);
+            next.disabledPromos = (next.disabledPromos || []).filter(x => x !== existing.id);
+          } else {
+            next.customPromos = (next.customPromos || []).filter(x => x.id !== existing.id);
+          }
+          logSettingsAudit(next, 'ลบโปรโมชั่น', existing.label);
+        });
+        closeTagModal();
+        renderSettings();
+        showToast(`ลบโปรโมชั่น "${existing.label}" แล้ว`);
+      };
+    }
     $('pr-save').onclick = async () => {
       const label = $('pr-label').value.trim();
       const type = $('pr-type').value;
@@ -5237,17 +5267,38 @@ import {
       const grace = Math.max(0, Math.round(Number($('pr-grace').value) || 0));
       if (!label) return showToast('กรุณากรอกชื่อโปรโมชั่น');
       await transact(next => {
-        next.customPromos ??= [];
-        const id = 'promo_' + Date.now();
-        const entry = type === 'flat'
-          ? { id, label, grace: 0, cap: amount, flat: amount, active: true }
-          : { id, label, grace, cap: amount, active: true };
-        next.customPromos.push(entry);
-        logSettingsAudit(next, 'เพิ่มโปรโมชั่น', `${label} (${type === 'flat' ? 'เหมา' : 'เพดาน'} ฿${amount})`);
+        if (existing) {
+          if (existing.builtin) {
+            next.promoOverrides ??= {};
+            const base = PROMOS[existing.id] || {};
+            const ov = isSpecial
+              ? { label, grace }
+              : type === 'flat'
+                ? { label, grace: 0, cap: amount, flat: amount, isFree: amount === 0 }
+                : { label, grace, cap: amount, flat: undefined, isFree: false };
+            next.promoOverrides[existing.id] = { ...base, ...ov };
+          } else {
+            next.customPromos ??= [];
+            const target = next.customPromos.find(x => x.id === existing.id);
+            if (target) {
+              if (type === 'flat') Object.assign(target, { label, grace: 0, cap: amount, flat: amount, isFree: amount === 0 });
+              else Object.assign(target, { label, grace, cap: amount, flat: undefined, isFree: false });
+            }
+          }
+          logSettingsAudit(next, 'แก้ไขโปรโมชั่น', label);
+        } else {
+          next.customPromos ??= [];
+          const id = 'promo_' + Date.now();
+          const entry = type === 'flat'
+            ? { id, label, grace: 0, cap: amount, flat: amount, isFree: amount === 0, active: true }
+            : { id, label, grace, cap: amount, active: true };
+          next.customPromos.push(entry);
+          logSettingsAudit(next, 'เพิ่มโปรโมชั่น', `${label} (${type === 'flat' ? 'เหมา' : 'เพดาน'} ฿${amount})`);
+        }
       });
       closeTagModal();
       renderSettings();
-      showToast(`เพิ่มโปรโมชั่น "${label}" แล้ว`);
+      showToast(existing ? `แก้ไขโปรโมชั่น "${label}" แล้ว` : `เพิ่มโปรโมชั่น "${label}" แล้ว`);
     };
     $('pr-cancel').onclick = closeTagModal;
     $('tag-modal').hidden = false;
@@ -5334,17 +5385,47 @@ import {
     $('set-promos-body').innerHTML = Object.entries(promos).map(([id, p]) => {
       const priceText = p.cap === 0 ? 'ฟรี' : p.flat ? `เหมา ฿${p.flat}` : `เพดาน ฿${p.cap}`;
       const stHtml = p.active ? '<span class="set-perm-ok">เปิดใช้</span>' : '<span class="set-perm-no">ปิด</span>';
-      const toggleBtn = allowed && id !== 'general'
-        ? `<button type="button" class="row-btn" data-toggle-promo="${html(id)}">${p.active ? 'ปิด' : 'เปิด'}</button>`
+      const actions = allowed
+        ? `<div style="display:inline-flex;gap:6px">
+            <button type="button" class="row-btn" data-edit-promo="${html(id)}">แก้ไข</button>
+            ${id !== 'general' ? `<button type="button" class="row-btn" data-toggle-promo="${html(id)}">${p.active ? 'ปิด' : 'เปิด'}</button>` : ''}
+            ${id !== 'general' ? `<button type="button" class="row-btn pay" data-del-promo="${html(id)}">ลบ</button>` : ''}
+          </div>`
         : '—';
       return `<tr>
         <td>${html(p.label)}</td>
         <td>${p.grace ? p.grace + ' นาที' : '—'}</td>
         <td>${priceText}</td>
         <td>${stHtml}</td>
-        <td style="text-align:right">${toggleBtn}</td>
+        <td style="text-align:right">${actions}</td>
       </tr>`;
     }).join('');
+    $('set-promos-body').querySelectorAll('[data-edit-promo]').forEach(btn => {
+      btn.onclick = () => openPromoModal(btn.dataset.editPromo);
+    });
+    $('set-promos-body').querySelectorAll('[data-del-promo]').forEach(btn => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.delPromo;
+        const p = promos[pid];
+        if (!p || pid === 'general') return;
+        if (Object.values(state.sessions || {}).some(s => s.promo === pid)) {
+          return showToast('มีลูกค้ากำลังใช้โปรโมชั่นนี้ ลบไม่ได้ (กดปิดแทนได้ครับ)');
+        }
+        if (!confirm(`ลบโปรโมชั่น "${p.label}" ใช่ไหม?`)) return;
+        await transact(next => {
+          if (p.builtin) {
+            next.deletedPromos ??= [];
+            if (!next.deletedPromos.includes(pid)) next.deletedPromos.push(pid);
+            next.disabledPromos = (next.disabledPromos || []).filter(x => x !== pid);
+          } else {
+            next.customPromos = (next.customPromos || []).filter(x => x.id !== pid);
+          }
+          logSettingsAudit(next, 'ลบโปรโมชั่น', p.label);
+        });
+        renderSettings();
+        showToast(`ลบโปรโมชั่น "${p.label}" แล้ว`);
+      };
+    });
     $('set-promos-body').querySelectorAll('[data-toggle-promo]').forEach(btn => {
       btn.onclick = async () => {
         const pid = btn.dataset.togglePromo;
@@ -5449,7 +5530,7 @@ import {
   };
 
   $('set-add-user').onclick = () => openStaffModal(null);
-  $('set-add-promo').onclick = openPromoModal;
+  $('set-add-promo').onclick = () => openPromoModal(null);
 
   $('rep-range').onchange = renderReports;
   $('rep-acct').onchange = renderReports;
