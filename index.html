@@ -2322,7 +2322,8 @@ import {
     student: { label: 'นักเรียน (฿50/ชม. · เกินเวลา 15 นาที)', grace: 15, cap: 200 },
     student_promo: { label: 'โปรนักเรียน ฿100 / 5 ชม. (ก่อน 10:00 นับถึง 15:00 น.)', grace: 15, cap: 200, isStudentPromo: true },
     poker_late: { label: 'โปร Poker รอบดึก (19:00–04:00 · ฿100–250)', grace: 10, cap: 250, isPokerLate: true },
-    poker_guest: { label: 'ผู้ติดตาม Poker (ฟรี · นั่งรอเล่น)', grace: 0, cap: 0, isFree: true }
+    poker_guest: { label: 'ผู้ติดตาม Poker (ฟรี · นั่งรอเล่น)', grace: 0, cap: 0, isFree: true },
+    guest_general: { label: 'ผู้ติดตามทั่วไป (เหมา ฿50 · นั่งรอเล่น)', grace: 0, cap: 50, flat: 50 }
   };
 
   const NAV_ITEMS = [
@@ -2508,6 +2509,7 @@ import {
     const elapsedMs = Math.max(0, now - session.startedAt);
     const mins = Math.floor(elapsedMs / 60000);
     if (session.passUsageId || promo.isFree) return { fee: 0, mins, elapsedMs, nearAlert: false };
+    if (typeof promo.flat === 'number') return { fee: promo.flat, mins, elapsedMs, nearAlert: false };
 
     if (promo.isPokerLate) {
       // Late-night Poker tiers measured from 19:00 of the shift date:
