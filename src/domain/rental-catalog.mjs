@@ -1,5 +1,5 @@
 // WAROX Guide catalog, 2026-12-30. Columns: ID, name, Thai name, category, cover, listed (defaults to true).
-export const guideLibraryUrl = "https://warox-guide.web.app/?view=library";
+export const guideLibraryUrl = "https://warox-guide.web.app/staff/";
 export const guideGames = [
   ["BG001", "28 DAYS", "28 วัน ศึกชิงเจ้าแห่งแร่", "กลยุทธ์", ""],
   ["BG002", "7 WONDER 7 สิ่งมหัศจรรย์", "7 สิ่งมหัศจรรย์", "กลยุทธ์", "https://warox-guide.web.app/images/game-covers/BG002.webp"],
