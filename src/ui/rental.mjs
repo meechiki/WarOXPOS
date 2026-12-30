@@ -12,7 +12,7 @@ import { html } from './membership.mjs';
 import { drawBarcode } from './barcode.mjs';
 import { readImport } from './tabular-files.mjs';
 
-const tabNames={active:'รายการเช่า',bookings:'จองล่วงหน้า',returns:'รับคืนเกม',games:'เกมที่ให้เช่า',history:'ประวัติการเช่า'};
+const tabNames={active:'รายการเช่า',returns:'รับคืนเกม',games:'เกมที่ให้เช่า',history:'ประวัติการเช่า'};
 const statusNames={awaitingPayment:'รอชำระ',ready:'ชำระครบ',pickup:'พร้อมให้มารับ',active:'กำลังเช่า',
   partial:'คืนบางส่วน',settlement:'รอเคลียร์ยอด',completed:'เสร็จสิ้น',lost:'สูญหาย / ยอดค้าง',cancelled:'ยกเลิก',
   noShow:'ไม่มารับ',noShowReview:'ไม่มารับ · รอพิจารณา',cancelPending:'รอคืนเงินยกเลิก',available:'พร้อมให้เช่า',rented:'กำลังเช่า',
@@ -60,8 +60,8 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   let syncingGuide=false;
 
   function render() {
-    const {available,rented,reservations,dueToday,overdue,inspection,damaged}=rentalMetrics(getState(),Date.now());
-    const counters=[['ready','กล่องพร้อมให้เช่า',available],['out','กล่องกำลังเช่า',rented],['reservations','จองล่วงหน้า',reservations],
+    const {available,rented,dueToday,overdue,inspection,damaged}=rentalMetrics(getState(),Date.now());
+    const counters=[['ready','กล่องพร้อมให้เช่า',available],['out','กล่องกำลังเช่า',rented],
       ['today','ครบกำหนดวันนี้',dueToday],['late','เกินกำหนด',overdue],['inspection','รอตรวจสอบ',inspection],['damaged','เสียหายหรือสูญหาย',damaged]];
     root.innerHTML=`<div class="rental-kpis">${counters.map(([key,label,total])=>
       `<button type="button" class="kpi-card" data-rental-action="metric" data-id="${key}" aria-pressed="${key===mode}"><span>${label}</span><strong>${total}</strong></button>`).join('')}</div>
@@ -741,7 +741,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       if (action==='tab') {tab=id;mode='';page=0;filters={query:'',status:'',from:'',to:''};render();}
       if (action==='metric') {
         mode=id; page=0; filters={query:'',status:'',from:'',to:''};
-        tab=['ready','inspection','damaged'].includes(id)?'games':id==='reservations'?'bookings':'active';render();
+        tab=['ready','inspection','damaged'].includes(id)?'games':'active';render();
       }
       if (action==='create'||action==='reserve') rentalForm(action==='reserve');
       if (action==='game') gameDialog(id);

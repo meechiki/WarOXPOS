@@ -1,5 +1,5 @@
 #rental-view { min-height:0; gap:10px; }
-.rental-kpis { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; }
+.rental-kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
 .rental-kpis .kpi-card { text-align:start; padding:10px; min-width:0; }
 .rental-kpis .kpi-card[aria-pressed="true"] { outline:2px solid var(--blue); }
 .rental-kpis .kpi-card strong { display:block; font-size:24px; }
@@ -9,7 +9,7 @@
 .rental-top, .rental-heading { justify-content:space-between; }
 .rental-heading { margin-bottom:9px; }
 .rental-heading h3 { margin:0; }
-.rental-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.rental-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .rental-panel { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
 .rental-scroll { overflow:auto; min-height:0; }
 .rental-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:10px; margin-bottom:8px; }
