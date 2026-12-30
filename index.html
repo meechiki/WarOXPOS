@@ -2326,7 +2326,6 @@ td {
           </div>
           <button type="button" class="btn-primary" id="rep-export-csv">ส่งออก CSV</button>
         </div>
-        <div id="rep-history-info" hidden></div>
         <div class="kpi-grid">
           <div class="kpi-card"><span>ยอดขายรวม</span><strong id="rep-total">฿0</strong><small id="rep-total-sub">ช่วงเวลาที่เลือก</small></div>
           <div class="kpi-card"><span>ค่าเล่น / การ์ด / เช่า</span><strong id="rep-bg">฿0</strong><small>บัญชีที่ 1 (บอร์ดเกม)</small></div>
@@ -2342,6 +2341,7 @@ td {
               <div class="rep-pay-box"><span>เงินโอน</span><strong id="rep-transfer">฿0</strong></div>
               <div class="rep-pay-box"><span>ชำระแบบผสม</span><strong id="rep-mixed">฿0</strong></div>
             </div>
+            <p id="rep-unknown-payment" class="finance-note" hidden></p>
           </div>
           <div class="card">
             <div class="card-head"><h3>สินค้าขายดี</h3></div>
@@ -2481,6 +2481,10 @@ td {
             <h2>ประวัติการขาย</h2>
             <p>นำเข้ายอดปี 2569 จาก Excel หรือ Google Sheets สำหรับดูในรายงาน</p>
             <button type="button" class="btn-primary" id="rep-import-history" style="margin-bottom:20px">นำเข้า Excel / Google Sheets</button>
+            <details id="settings-report-history" class="finance-extra" hidden>
+              <summary>ดูประวัติ Excel ปี 2569</summary>
+              <div id="settings-report-history-info"></div>
+            </details>
           </div>
           <div style="border-top:1px solid var(--border);padding-top:16px">
             <h2>สำรองและกู้คืนข้อมูล (JSON)</h2>
@@ -5119,30 +5123,30 @@ import {
     });
   }
 
-  function renderReportHistoryInfo(count, amount, unknown) {
-    const info = $('rep-history-info');
+  function renderSettingsReportHistory() {
+    const panel = $('settings-report-history');
     const archive = state.reportHistory2026;
-    info.hidden = !archive;
+    panel.hidden = !archive;
     if (!archive) return;
+    const amount = archive.sales.reduce((sum,row)=>sum+row[3],0)/100;
     const money = value=>value.toLocaleString('th-TH',{maximumFractionDigits:2})+' บาท';
     const states = [
       archive.heldCount ? `รอยืนยันปี ${archive.heldCount} รายการ` : '',
       archive.duplicated ? `พบรายการซ้ำข้ามชีต ${archive.duplicated} รายการ` : '',
-      archive.overlap ? `ข้ามหลังเริ่มใช้ POS ${archive.overlap} รายการ` : '',
-      unknown ? `ช่องทางชำระไม่ชัด ${money(unknown)}` : ''
+      archive.overlap ? `ข้ามหลังเริ่มใช้ POS ${archive.overlap} รายการ` : ''
     ].filter(Boolean);
-    info.innerHTML = `<div class="card"><strong>ประวัติ Excel ปี 2569</strong> · ${count.toLocaleString('th-TH')} รายการในช่วงที่เลือก · ${money(amount)}
+    $('settings-report-history-info').innerHTML = `<p>${archive.sales.length.toLocaleString('th-TH')} รายการที่นำเข้า · ${money(amount)}</p>
       ${states.length ? `<p>${states.join(' · ')}</p>` : ''}
       ${archive.cash?.length ? `<details><summary>บันทึกจากชีตเงินสด (${archive.cash.length})</summary><div class="table-wrap"><table>
         <thead><tr><th>วันที่</th><th>บัญชี</th><th>รายการ</th><th>เงินเข้า</th><th>เงินออก</th><th>แถวในไฟล์</th></tr></thead><tbody>
         ${archive.cash.map(([date,group,note,credit,debit,,row])=>`<tr><td>${html(date||'ไม่ระบุวันที่')}</td><td>${group===0?'บอร์ดเกม':'ขนม / เครื่องดื่ม'}</td><td>${html(note)}</td><td>${money(credit/100)}</td><td>${money(debit/100)}</td><td>${row}</td></tr>`).join('')}
-        </tbody></table></div></details>` : ''}</div>`;
+        </tbody></table></div></details>` : ''}`;
   }
 
   function renderReports() {
     const rows = filterReportSales();
     const history = filterReportHistory();
-    let historicalAmount = 0, unknown = 0, liveTotal = 0;
+    let unknown = 0, liveTotal = 0;
     let total = 0, bg = 0, food = 0, cash = 0, transfer = 0, mixed = 0;
     const byDay = new Map();
     const itemTotals = new Map();
@@ -5175,7 +5179,6 @@ import {
     for (const [day,unit,channelIndex,value,qty,nameIndex] of history) {
       const amt=value/100;
       const key=`${historyYear}-${day}`;
-      historicalAmount+=amt;
       total+=amt;
       if (unit===0) bg+=amt; else food+=amt;
       if (channelIndex===0) cash+=amt;
@@ -5189,7 +5192,6 @@ import {
         itemTotals.set(name,{qty:prev.qty+qty,total:prev.total+amt});
       }
     }
-    renderReportHistoryInfo(history.length,historicalAmount,unknown);
     $('rep-total').textContent = `฿${total.toLocaleString('th-TH')}`;
     $('rep-bg').textContent = `฿${bg.toLocaleString('th-TH')}`;
     $('rep-food').textContent = `฿${food.toLocaleString('th-TH')}`;
@@ -5198,6 +5200,8 @@ import {
     $('rep-cash').textContent = `฿${cash.toLocaleString('th-TH')}`;
     $('rep-transfer').textContent = `฿${transfer.toLocaleString('th-TH')}`;
     $('rep-mixed').textContent = `฿${mixed.toLocaleString('th-TH')}`;
+    $('rep-unknown-payment').hidden = !unknown;
+    $('rep-unknown-payment').textContent = `ยอดจาก Excel ที่ไม่ระบุช่องทางชำระ ฿${unknown.toLocaleString('th-TH')}`;
 
     const byMonth = new Map();
     const monthly = byDay.size>10;
@@ -5460,6 +5464,7 @@ import {
     ['staff', 'tables', 'promos', 'audit', 'system'].forEach(key => {
       $('set-panel-' + key).hidden = settingsTab !== key;
     });
+    if (settingsTab === 'system') renderSettingsReportHistory();
 
     const accounts = allAccountsMap();
     const selfUser = localStorage.getItem(SESSION_KEY);
