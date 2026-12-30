@@ -24,7 +24,31 @@ const money=value=>value===null||value===undefined?'—':formatMoney.format(valu
 const thDate=new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Bangkok'});
 const time=value=>value&&Number.isFinite(value)?thDate.format(value):'—';
 const stamp=value=>{const local=shopDateTime(value);return local.date+'T'+local.time.slice(0,5);};
+const isoToDmy=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||'').trim());return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso||'');};
+const dmyToIso=input=>{
+  const s=String(input||'').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (!m) return null;
+  const [d,mo,y]=[Number(m[1]),Number(m[2]),Number(m[3])];
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if (dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
+  return `${String(y).padStart(4,'0')}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+};
+const stampDmy=value=>{const local=shopDateTime(value);return `${isoToDmy(local.date)} ${local.time.slice(0,5)}`;};
+const dmyTimeToIso=input=>{
+  const s=String(input||'').trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) return s;
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/.exec(s);
+  if (!m) throw new Error('รูปแบบวันและเวลาไม่ถูกต้อง ใช้ dd/mm/yyyy HH:MM (เช่น 31/12/2026 11:30)');
+  const dateIso=dmyToIso(`${m[1]}/${m[2]}/${m[3]}`);
+  const hh=Number(m[4]),mm=Number(m[5]);
+  if (!dateIso||hh>23||mm>59) throw new Error('วันหรือเวลาไม่ถูกต้อง (เช่น 31/12/2026 11:30)');
+  return `${dateIso}T${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+};
 const today=()=>shopDateTime(Date.now()).date;
+const todayDmy=()=>isoToDmy(today());
 const button=(action,label,id='',css='btn-ghost')=>`<button type="button" class="${css}" data-rental-action="${action}" data-id="${html(id)}">${label}</button>`;
 const option=(id,name,selected='')=>`<option value="${html(id)}"${id===selected?' selected':''}>${html(name)}</option>`;
 const options=(items,selected)=>Object.entries(items).map(([id,caption])=>option(id,caption,selected)).join('');
@@ -33,7 +57,8 @@ const check=(name,label,set=false)=>`<label class="rental-check"><input type="ch
 const select=(name,label,choices)=>`<label class="field-label">${label}<select name="${name}">${choices}</select></label>`;
 const cost=(name,label,value=null,required=false)=>field(name,label,value===null?'':value/100,`type="number" min="0" step="0.01" inputmode="decimal" ${required?'required':''}`);
 const note=(name,label,value='',required=false)=>field(name,label,value,`type="text" maxlength="240" ${required?'required':''}`);
-const local=(name,label,value)=>field(name,label,value,'type="datetime-local" required');
+const local=(name,label,value)=>field(name,label,value,'type="text" inputmode="numeric" placeholder="31/12/2026 11:30" maxlength="16" autocomplete="off" required');
+const dateInput=(name,label,value,extra='')=>field(name,label,isoToDmy(value),`type="text" inputmode="numeric" placeholder="31/12/2026" maxlength="10" autocomplete="off" ${extra}`);
 const grid=fields=>`<div class="rental-fields">${fields}</div>`;
 const table=(columns,rows)=>`<div class="table-wrap rental-table" tabindex="0"><table><thead><tr>${columns.map(value=>`<th scope="col">${value}</th>`).join('')}</tr></thead>
   <tbody>${rows.length?rows.map(row=>`<tr>${row.map(value=>`<td>${value}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">ไม่มีรายการ</td></tr>`}</tbody></table></div>`;
@@ -142,7 +167,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ${grid(field('query','ค้นหา',filters.query,'type="search" placeholder="ชื่อ / เบอร์ / รหัสเช่า / สแกนบาร์โค้ด" data-rental-filter autocomplete="off"')+
         (tab==='history'?select('status','สถานะ',option('','ทุกสถานะ')+
           options({completed:'เสร็จสิ้น',active:'กำลังเช่า',partial:'คืนบางส่วน',settlement:'รอเคลียร์ยอด',cancelled:'ยกเลิก',lost:'สูญหาย'},filters.status))+
-          field('from','ตั้งแต่',filters.from,'type="date" data-rental-filter')+field('to','ถึง',filters.to,'type="date" data-rental-filter'):''))}
+          dateInput('from','ตั้งแต่',filters.from,'data-rental-filter')+dateInput('to','ถึง',filters.to,'data-rental-filter'):''))}
       <div id="rental-order-rows"></div></div>`;
   }
 
@@ -366,7 +391,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const form=formDialog(reserved?'จองเกมล่วงหน้า':'สร้างรายการเช่า',
       `<div class="rental-order-details">${grid(field('name','ชื่อ-สกุล','','type="text" maxlength="120" autocomplete="name" required')+
         field('phone','เบอร์โทร','','type="tel" autocomplete="tel" required'))+
-        grid(local('start','วันเริ่มเช่า',stamp(rounded))+local('due','กำหนดคืน',stamp(rounded+RENTAL_DAY)))}</div>`+
+        grid(local('start','วันเริ่มเช่า',stampDmy(rounded))+local('due','กำหนดคืน',stampDmy(rounded+RENTAL_DAY)))}</div>`+
       field('copyScan','ค้นหาชื่อเกมหรือสแกนบาร์โค้ด','','type="search" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อเกมไทย / อังกฤษ หรือสแกนบาร์โค้ดกล่อง" aria-controls="rental-copy-results"')+
       '<div id="rental-copy-results" class="rental-copy-results" hidden><p data-copy-status role="status"></p><ul data-copy-choices aria-label="กล่องเกมที่ค้นพบ"></ul></div>'+
       '<ul data-rental-lines class="rental-selected-games" aria-label="เกมที่เลือก" hidden></ul>'+
@@ -406,7 +431,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       } else if (['start','due','promotionId'].includes(event.target.name)) {
         if (event.target.name==='due') dueEdited=true;
         if (event.target.name==='start' && !dueEdited && form.elements.start.value) {
-          try { form.elements.due.value=stamp(rentalDateTime(form.elements.start.value)+RENTAL_DAY); }
+          try { form.elements.due.value=stampDmy(rentalDateTime(dmyTimeToIso(form.elements.start.value))+RENTAL_DAY); }
           catch { /* The form validates both dates before saving. */ }
         }
         update();
@@ -442,8 +467,8 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   }
 
   function rentalInput(form,reserved) {
-    const start=rentalDateTime(value(form,'start'));
-    const due=rentalDateTime(value(form,'due'));
+    const start=rentalDateTime(dmyTimeToIso(value(form,'start')));
+    const due=rentalDateTime(dmyTimeToIso(value(form,'due')));
     if (due<=start) throw new Error('กำหนดคืนต้องอยู่หลังวันเริ่มเช่า');
     const days=Math.ceil((due-start)/RENTAL_DAY);
     const name=value(form,'name');
@@ -476,8 +501,8 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const selected=new Set([...form.querySelectorAll('[data-rental-lines] > li')].map(line=>line.dataset.copyId));
     let interval=null;
     try {
-      const start=rentalDateTime(value(form,'start'));
-      const due=rentalDateTime(value(form,'due'));
+      const start=rentalDateTime(dmyTimeToIso(value(form,'start')));
+      const due=rentalDateTime(dmyTimeToIso(value(form,'due')));
       if (due>start) interval=[start,due];
     } catch { /* The form validates both dates before saving. */ }
     const choices=matching.filter(copy=>!selected.has(copy.id) && state.rental.configs[copy.gameId]?.enabled &&
@@ -612,11 +637,13 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const form=formDialog('ต่ออายุ · '+html(item.copyId),
       `<p style="margin:0;color:#475569;font-size:13.5px">กำหนดเดิม ${time(item.due)} · ราคาเดิม ${money(item.rate)} / วัน${quote.elapsed?` · เกินแล้ว ${Math.floor(quote.elapsed/60000)} นาที`:''}</p>`+
       grid(field('days','จำนวนวันที่เพิ่ม',1,'type="number" min="1" max="365" required')+
-        local('due','กำหนดคืนใหม่',stamp(baseDue+RENTAL_DAY)))+
+        local('due','กำหนดคืนใหม่',stampDmy(baseDue+RENTAL_DAY)))+
       '<div data-extend-reason-wrap hidden>'+note('note','เหตุผลที่กำหนดคืนไม่ตรงกับจำนวนวัน')+'</div>'+
       '<div class="rental-quote" data-extend-quote aria-live="polite"></div>',
       'บันทึกยอดต่ออายุ',
-      form=>mutate((state,actor,now)=>proposeRentalExtension(state,order.id,item.id,Object.fromEntries(new FormData(form)),actor,now)),
+      form=>mutate((state,actor,now)=>proposeRentalExtension(state,order.id,item.id,{
+        ...Object.fromEntries(new FormData(form)),due:dmyTimeToIso(value(form,'due'))
+      },actor,now)),
       ()=>orderDialog(order.id));
     const daysInput=form.elements.days;
     const dueInput=form.elements.due;
@@ -624,7 +651,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const quoteHost=form.querySelector('[data-extend-quote]');
     const refresh=()=>{
       const days=Math.max(1,Number(daysInput.value)||1);
-      const expectedDue=stamp(item.due+days*RENTAL_DAY);
+      const expectedDue=stampDmy(item.due+days*RENTAL_DAY);
       const matchesExpected=dueInput.value===expectedDue;
       reasonWrap.hidden=matchesExpected;
       const total=(item.rate||0)*days;
@@ -632,11 +659,11 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     };
     daysInput.addEventListener('input',()=>{
       const days=Math.max(1,Number(daysInput.value)||1);
-      dueInput.value=stamp(item.due+days*RENTAL_DAY);
+      dueInput.value=stampDmy(item.due+days*RENTAL_DAY);
       refresh();
     });
     dueInput.addEventListener('input',refresh);
-    dueInput.value=stamp(item.due+RENTAL_DAY);
+    dueInput.value=stampDmy(item.due+RENTAL_DAY);
     refresh();
   }
 
@@ -817,10 +844,15 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
         field('days','เช่าขั้นต่ำ (วัน)',row.days??1,'type="number" min="1" required')+
         select('kind','ประเภทส่วนลด',options({fixed:'ลดเป็นบาท',percent:'ลดเปอร์เซ็นต์',price:'ราคาเช่าพิเศษ'},row.kind))+
         field('value','มูลค่า',row.value==null?'':row.kind==='percent'?row.value:row.value/100,'type="number" min="0" step="0.01" required')+
-        field('from','เริ่มวันที่',row.from||today(),'type="date" required')+
-        field('to','สิ้นสุดวันที่',row.to||today(),'type="date" required'))+
+        dateInput('from','เริ่มวันที่',row.from||today(),'required')+
+        dateInput('to','สิ้นสุดวันที่',row.to||today(),'required'))+
       check('active','เปิดใช้งานโปรโมชั่นนี้',row.active??true),'บันทึกโปรโมชั่น',
-      form=>mutate((state,actor,now)=>saveRentalPromotion(state,{...Object.fromEntries(new FormData(form)),id,active:checked(form,'active')},actor,now)));
+      form=>mutate((state,actor,now)=>{
+        const fromIso=dmyToIso(value(form,'from'));
+        const toIso=dmyToIso(value(form,'to'));
+        if (!fromIso||!toIso) throw new Error('รูปแบบวันที่ไม่ถูกต้อง ใช้ dd/mm/yyyy (เช่น 31/12/2026)');
+        return saveRentalPromotion(state,{...Object.fromEntries(new FormData(form)),from:fromIso,to:toIso,id,active:checked(form,'active')},actor,now);
+      }));
   }
 
   function importGames() {
@@ -942,7 +974,13 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   root.addEventListener('input',event=>{
     const field=event.target;
     if (!field.matches('[data-rental-filter],[data-game-filter],[name=status]')) return;
-    filters[field.name==='gameQuery'?'query':field.name]=field.value;
+    if (field.name==='from'||field.name==='to') {
+      const iso=dmyToIso(field.value);
+      if (field.value.trim()&&!iso) return;
+      filters[field.name]=iso||'';
+    } else {
+      filters[field.name==='gameQuery'?'query':field.name]=field.value;
+    }
     if (tab==='games') {page=0;renderGamesRows();}
     else renderOrderRows();
   });
