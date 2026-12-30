@@ -178,7 +178,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   function gamesView() {
     return `<div class="rental-heading"><h3>เกมที่ให้เช่า</h3><div class="rental-actions">
       <a class="btn-ghost" href="${guideLibraryUrl}" target="_blank" rel="noopener noreferrer">เปิดคลัง WAROX Guide</a>
-      ${canConfigure(getRole())?button('sync-guide','ซิงก์จาก Guide')+button('import','นำเข้าเกม')+button('settings','นโยบายและโปรโมชั่น'):''}</div></div>
+      ${canConfigure(getRole())?button('sync-guide','ซิงก์จาก Guide')+button('settings','นโยบายและโปรโมชั่น'):''}</div></div>
       <div class="rental-scroll">${field('gameQuery','ค้นหาคลังเกม',filters.query,'type="search" autocomplete="off" data-game-filter placeholder="ชื่อเกม / Game ID / รหัสกล่อง / บาร์โค้ด"')}
       <div id="rental-game-rows"></div></div>`;
   }
@@ -713,23 +713,30 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
 
   function settingsForm() {
     const settings=records().settings;
-    formDialog('นโยบายระบบเช่า',
-      grid(select('recognition','รับรู้รายได้ค่าเช่า',options({pending:'รอ Owner ยืนยัน',handover:'เมื่อส่งมอบ',return:'เมื่อรับคืน'},settings.rentRecognition))+
-        select('lateRule','คิดวันล่าช้า',options({manual:'ให้พนักงานยืนยันจำนวนวัน',ceil:'ปัดขึ้นหลังพ้นผ่อนผัน',floor:'ครบวันหลังพ้นผ่อนผัน'},settings.lateRule))+
-        field('grace','ระยะผ่อนผันนาที',settings.graceMinutes,'type="number" min="0" max="1440" required'))+
-      note('terms','เงื่อนไขสำหรับใบเช่า',settings.terms)+note('reason','เหตุผลที่ตั้งค่า','',true)+
-      `<div class="rental-actions">${button('promotion','+ เพิ่มโปรโมชั่น')}${records().promotions.map(row=>button('promotion',html(row.name),row.id,'row-btn')).join('')}</div>`,
+    formDialog('นโยบายและโปรโมชั่น',
+      `<input type="hidden" name="recognition" value="${html(settings.rentRecognition)}">`+
+      `<input type="hidden" name="reason" value="อัปเดตนโยบายระบบเช่า">`+
+      grid(select('lateRule','วิธีคิดวันล่าช้า',options({manual:'ให้พนักงานยืนยันจำนวนวัน',ceil:'ปัดขึ้นหลังพ้นผ่อนผัน',floor:'ครบวันหลังพ้นผ่อนผัน'},settings.lateRule))+
+        field('grace','ผ่อนผันก่อนคิดค่าปรับ (นาที)',settings.graceMinutes,'type="number" min="0" max="1440" required'))+
+      note('terms','เงื่อนไขท้ายใบเช่า (ไม่บังคับ)',settings.terms)+
+      `<div style="border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px">
+        <strong style="font-size:14px">โปรโมชั่นค่าเช่า</strong>
+        <div class="rental-actions">${button('promotion','+ เพิ่มโปรโมชั่น','','btn-primary')}${records().promotions.map(row=>button('promotion',html(row.name),row.id,'row-btn')).join('')}</div>
+      </div>`,
       'บันทึกนโยบาย',form=>mutate((state,actor,now)=>saveRentalSettings(state,Object.fromEntries(new FormData(form)),actor,now)));
   }
 
   function promotionForm(id) {
     const row=records().promotions.find(item=>item.id===id)||{};
-    formDialog('ตั้งโปรโมชั่นค่าเช่า',grid(note('name','ชื่อโปรโมชั่น',row.name,true)+note('games','Game ID (ว่าง = ทุกเกม)',row.games?.join(', '))+
-      field('days','จำนวนวันขั้นต่ำ',row.days??1,'type="number" min="1" required')+
-      select('kind','ประเภท',options({fixed:'ลดเป็นบาท',percent:'ลดเปอร์เซ็นต์',price:'ราคาเช่าพิเศษ'},row.kind))+
-      field('value','มูลค่าตามประเภท',row.value==null?'':row.kind==='percent'?row.value:row.value/100,'type="number" min="0" step="0.01" required')+
-      field('from','เริ่ม',row.from||today(),'type="date" required')+field('to','สิ้นสุด',row.to||today(),'type="date" required'))+
-      check('active','เปิดใช้',row.active)+note('reason','เหตุผล','',true),'บันทึกโปรโมชั่น',
+    formDialog('ตั้งโปรโมชั่นค่าเช่า',
+      `<input type="hidden" name="reason" value="อัปเดตโปรโมชั่น">`+
+      grid(note('name','ชื่อโปรโมชั่น',row.name,true)+note('games','ใช้กับเกม (รหัส Game ID, เว้นว่าง = ทุกเกม)',row.games?.join(', '))+
+        field('days','เช่าขั้นต่ำ (วัน)',row.days??1,'type="number" min="1" required')+
+        select('kind','ประเภทส่วนลด',options({fixed:'ลดเป็นบาท',percent:'ลดเปอร์เซ็นต์',price:'ราคาเช่าพิเศษ'},row.kind))+
+        field('value','มูลค่า',row.value==null?'':row.kind==='percent'?row.value:row.value/100,'type="number" min="0" step="0.01" required')+
+        field('from','เริ่มวันที่',row.from||today(),'type="date" required')+
+        field('to','สิ้นสุดวันที่',row.to||today(),'type="date" required'))+
+      check('active','เปิดใช้งานโปรโมชั่นนี้',row.active??true),'บันทึกโปรโมชั่น',
       form=>mutate((state,actor,now)=>saveRentalPromotion(state,{...Object.fromEntries(new FormData(form)),id,active:checked(form,'active')},actor,now)));
   }
 
