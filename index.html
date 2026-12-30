@@ -2352,15 +2352,18 @@ td {
 
         <div id="set-panel-staff" class="set-grid">
           <section class="card">
-            <div class="card-head"><h3>บัญชีพนักงาน</h3></div>
+            <div class="card-head">
+              <h3>บัญชีพนักงาน</h3>
+              <button type="button" class="btn-primary" id="set-add-user" style="padding:8px 12px;font-size:13px">+ เพิ่มพนักงาน</button>
+            </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Username</th><th>ชื่อแสดง</th><th>ตำแหน่ง</th><th>สถานะ</th></tr></thead>
+                <thead><tr><th>Username</th><th>ชื่อแสดง</th><th>ตำแหน่ง</th><th>สถานะ</th><th style="text-align:right">จัดการ</th></tr></thead>
                 <tbody id="set-users-body"></tbody>
               </table>
             </div>
             <div class="checkout-banner" style="margin-top:10px">
-              <span>ไม่แสดงรหัสผ่าน/PIN เพื่อความปลอดภัย · เปลี่ยนสิทธิ์จริงเมื่อเชื่อมต่อ Firebase</span>
+              <span>ไม่แสดงรหัสผ่าน/PIN เพื่อความปลอดภัย · เฉพาะ Owner และ IT Admin แก้ไขบัญชีได้</span>
             </div>
           </section>
           <section class="card" style="overflow-y:auto">
@@ -2389,10 +2392,13 @@ td {
         </div>
 
         <div id="set-panel-promos" class="card" hidden>
-          <div class="card-head"><h3>โปรโมชั่นค่าเล่นที่เปิดใช้งาน</h3></div>
+          <div class="card-head">
+            <h3>โปรโมชั่นค่าเล่น</h3>
+            <button type="button" class="btn-primary" id="set-add-promo" style="padding:8px 12px;font-size:13px">+ เพิ่มโปรโมชั่น</button>
+          </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>รหัส</th><th>รายละเอียด</th><th>ผ่อนผัน</th><th>เพดาน</th></tr></thead>
+              <thead><tr><th>ชื่อโปรโมชั่น</th><th>ผ่อนผัน</th><th>ราคา / เพดาน</th><th>สถานะ</th><th style="text-align:right">จัดการ</th></tr></thead>
               <tbody id="set-promos-body"></tbody>
             </table>
           </div>
@@ -2607,9 +2613,75 @@ import {
     return initializeState(createSeedState());
   }
 
+  function allAccountsMap() {
+    const map = {};
+    for (const [u, info] of Object.entries(ROLES)) {
+      map[u] = { username: u, name: info.name, label: info.label, role: u, pin: '2468', active: true, builtin: true };
+    }
+    for (const acc of (state.staffUsers || [])) {
+      const u = String(acc.username || '').trim().toLowerCase();
+      if (!u) continue;
+      const roleKey = Object.hasOwn(ROLES, acc.role) ? acc.role : 'staff';
+      map[u] = {
+        username: u,
+        name: acc.name || map[u]?.name || u,
+        label: ROLES[roleKey].label,
+        role: roleKey,
+        pin: /^\d{4}$/.test(acc.pin || '') ? acc.pin : (map[u]?.pin || '2468'),
+        active: acc.active !== false,
+        builtin: Boolean(map[u]?.builtin)
+      };
+    }
+    return map;
+  }
+
+  function findAccount(username) {
+    const u = String(username || '').trim().toLowerCase();
+    const map = allAccountsMap();
+    return Object.hasOwn(map, u) ? map[u] : null;
+  }
+
+  function currentUserInfo() {
+    return findAccount(localStorage.getItem(SESSION_KEY));
+  }
+
   function currentRole() {
-    const role = localStorage.getItem(SESSION_KEY);
-    return Object.hasOwn(ROLES, role) ? role : null;
+    const acc = currentUserInfo();
+    return acc && acc.active ? acc.role : null;
+  }
+
+  function allPromosMap() {
+    const map = {};
+    const disabled = new Set(state.disabledPromos || []);
+    for (const [k, v] of Object.entries(PROMOS)) {
+      map[k] = { ...v, id: k, active: !disabled.has(k), builtin: true };
+    }
+    for (const p of (state.customPromos || [])) {
+      if (!p || !p.id) continue;
+      map[p.id] = { ...p, active: p.active !== false, builtin: false };
+    }
+    return map;
+  }
+
+  function activePromosEntries() {
+    return Object.entries(allPromosMap()).filter(([, p]) => p.active);
+  }
+
+  function getPromoById(id) {
+    const map = allPromosMap();
+    return map[id] || map.general || PROMOS.general;
+  }
+
+  function logSettingsAudit(next, action, detail) {
+    next.settingsAudit ??= [];
+    const who = currentUserInfo();
+    next.settingsAudit.unshift({
+      at: Date.now(),
+      actor: who ? who.name : (currentRole() || '—'),
+      kind: 'ตั้งค่าระบบ',
+      detail: `${action}${detail ? ' · ' + detail : ''}`
+    });
+    if (next.settingsAudit.length > 200) next.settingsAudit.length = 200;
   }
 
   function transact(change, { cashClosing = false } = {}) {
@@ -2684,7 +2756,7 @@ import {
 
   // Fee calculation matching updated README & owner rules
   function calcFee(session, now) {
-    const promo = PROMOS[session.promo] || PROMOS.general;
+    const promo = getPromoById(session.promo);
     const elapsedMs = Math.max(0, now - session.startedAt);
     const mins = Math.floor(elapsedMs / 60000);
     if (session.passUsageId || promo.isFree) return { fee: 0, mins, elapsedMs, nearAlert: false };
@@ -2931,12 +3003,13 @@ import {
       return;
     }
     if (v.until) v = { count: 0, until: 0 };
-    if (!Object.hasOwn(ROLES, u) || pin !== '2468') {
+    const acc = findAccount(u);
+    if (!acc || !acc.active || pin !== acc.pin) {
       v.count++;
       if (v.count >= 5) v.until = now + 900000;
       Object.defineProperty(attempts, u, { value: v, enumerable: true, configurable: true, writable: true });
       localStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempts));
-      failLogin(v.until ? 'ถูกจำกัดชั่วคราว 15 นาที' : 'ชื่อผู้ใช้หรือ PIN ไม่ถูกต้อง');
+      failLogin(v.until ? 'ถูกจำกัดชั่วคราว 15 นาที' : (!acc?.active && acc ? 'บัญชีนี้ถูกปิดใช้งาน' : 'ชื่อผู้ใช้หรือ PIN ไม่ถูกต้อง'));
       return;
     }
     delete attempts[u];
@@ -3419,7 +3492,7 @@ import {
         extras.set(item.id, (extras.get(item.id) ?? 0) + item.qty);
       }
       const { fee } = calcFee(session, quotedAt);
-      const cap = (PROMOS[session.promo] || PROMOS.general).cap;
+      const cap = getPromoById(session.promo).cap;
       return {
         id: sessionKey(session), kind: 'service', account: 'boardgame', qty: 1,
         promo: fee === cap ? 'allDay' : session.promo,
@@ -4076,7 +4149,7 @@ import {
       `<span class="sel-tag-chip">${String(t).padStart(2, '0')}<button type="button" data-unpick="${t}" aria-label="เอาออก">×</button></span>`
     ).join('');
     const tableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === ciDefaultTable ? ' selected' : ''}>${t.label}</option>`).join('');
-    const promoOpts = Object.entries(PROMOS)
+    const promoOpts = activePromosEntries()
       .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
       .join('');
 
@@ -4437,11 +4510,11 @@ import {
 
   function renderShell() {
     const u = localStorage.getItem(SESSION_KEY);
-    const ok = Object.hasOwn(ROLES, u || '');
+    const info = findAccount(u);
+    const ok = Boolean(info && info.active);
     $('login-shell').hidden = ok;
     $('app-shell').hidden = !ok;
     if (ok) {
-      const info = ROLES[u];
       $('side-user-avatar').textContent = info.name.charAt(0).toUpperCase();
       $('side-user-name').textContent = info.name;
       $('side-user-role').textContent = info.label;
@@ -4470,7 +4543,7 @@ import {
 
     if (!s) {
       const opts = TABLES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
-      const promoOpts = Object.entries(PROMOS)
+      const promoOpts = activePromosEntries()
         .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
         .join('');
       body.innerHTML = `
@@ -4506,7 +4579,7 @@ import {
       const passUse = state.passUsage.find(use => use.usageId === s.passUsageId);
       const pass = passUse && state.memberPackages.find(pack => pack.memberPackageId === passUse.memberPackageId);
       const editTableOpts = TABLES.map(t => `<option value="${t.id}"${t.id === s.table ? ' selected' : ''}>${t.label}</option>`).join('');
-      const editPromoOpts = Object.entries(PROMOS)
+      const editPromoOpts = activePromosEntries()
         .map(([k, v]) => `<option value="${k}"${k === s.promo ? ' selected' : ''}>${v.label}</option>`)
         .join('');
       body.innerHTML = `
@@ -4961,11 +5034,132 @@ import {
     showToast(`ส่งออกรายงาน ${rows.length} บิลเรียบร้อยแล้ว`);
   }
 
+  function openStaffModal(existingUsername) {
+    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่จัดการบัญชีได้');
+    const existing = existingUsername ? findAccount(existingUsername) : null;
+    $('modal-title').textContent = existing ? `แก้ไขบัญชี ${existing.username}` : 'เพิ่มบัญชีพนักงานใหม่';
+    const badge = $('modal-status');
+    badge.className = 'status-badge playing';
+    badge.textContent = 'พนักงาน';
+    $('modal-body').innerHTML = `
+      <label class="field-label" style="margin-bottom:10px">Username (ภาษาอังกฤษตัวเล็ก/ตัวเลข)
+        <input type="text" id="su-username" value="${existing ? html(existing.username) : ''}" ${existing ? 'readonly' : ''} placeholder="เช่น staff03">
+      </label>
+      <label class="field-label" style="margin-bottom:10px">ชื่อแสดง
+        <input type="text" id="su-name" value="${existing ? html(existing.name) : ''}" placeholder="เช่น น้องมายด์">
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+        <label class="field-label" style="margin-bottom:0">ตำแหน่ง
+          <select id="su-role">
+            <option value="staff"${existing?.role === 'staff' ? ' selected' : ''}>Staff</option>
+            <option value="manager"${existing?.role === 'manager' ? ' selected' : ''}>Manager</option>
+            <option value="owner"${existing?.role === 'owner' ? ' selected' : ''}>Owner</option>
+            <option value="mee"${existing?.role === 'mee' ? ' selected' : ''}>IT Administrator</option>
+          </select>
+        </label>
+        <label class="field-label" style="margin-bottom:0">PIN 4 หลัก
+          <input type="text" id="su-pin" inputmode="numeric" maxlength="4" value="" placeholder="${existing ? 'เว้นว่างถ้าไม่เปลี่ยน' : 'เช่น 1234'}">
+        </label>
+      </div>
+      <label class="rental-check" style="margin-bottom:12px">
+        <input type="checkbox" id="su-active"${!existing || existing.active ? ' checked' : ''}> เปิดใช้งานบัญชีนี้
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-green" id="su-save">บันทึกบัญชี</button>
+        <button type="button" class="btn-ghost" id="su-cancel">ยกเลิก</button>
+      </div>
+    `;
+    $('su-save').onclick = async () => {
+      const username = $('su-username').value.trim().toLowerCase();
+      const name = $('su-name').value.trim();
+      const role = $('su-role').value;
+      const pinVal = $('su-pin').value.trim();
+      const active = $('su-active').checked;
+      if (!/^[a-z0-9._-]{2,24}$/.test(username)) return showToast('Username ใช้ a-z, 0-9, . _ - ยาว 2–24 ตัว');
+      if (!name) return showToast('กรุณากรอกชื่อแสดง');
+      if (!existing && !/^\d{4}$/.test(pinVal)) return showToast('กรุณากำหนด PIN เป็นตัวเลข 4 หลัก');
+      if (existing && pinVal && !/^\d{4}$/.test(pinVal)) return showToast('PIN ต้องเป็นตัวเลข 4 หลัก');
+      await transact(next => {
+        next.staffUsers ??= [];
+        const idx = next.staffUsers.findIndex(u => u.username === username);
+        const saved = {
+          username,
+          name,
+          role,
+          pin: pinVal || existing?.pin || '2468',
+          active
+        };
+        if (idx >= 0) next.staffUsers[idx] = saved;
+        else next.staffUsers.push(saved);
+        logSettingsAudit(next, existing ? 'แก้ไขบัญชีพนักงาน' : 'เพิ่มบัญชีพนักงาน', `${username} (${name} · ${ROLES[role].label})`);
+      });
+      closeTagModal();
+      renderSettings();
+      showToast(existing ? `อัปเดตบัญชี ${username} แล้ว` : `เพิ่มพนักงาน ${username} แล้ว (ล็อกอินด้วย PIN ใหม่ได้ทันที)`);
+    };
+    $('su-cancel').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  }
+
+  function openPromoModal() {
+    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่เพิ่มโปรโมชั่นได้');
+    $('modal-title').textContent = 'เพิ่มโปรโมชั่นค่าเล่น';
+    const badge = $('modal-status');
+    badge.className = 'status-badge free';
+    badge.textContent = 'โปรโมชั่น';
+    $('modal-body').innerHTML = `
+      <label class="field-label" style="margin-bottom:10px">ชื่อโปรโมชั่น
+        <input type="text" id="pr-label" placeholder="เช่น โปรวันเกิด เหมา ฿120">
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+        <label class="field-label" style="margin-bottom:0">รูปแบบราคา
+          <select id="pr-type">
+            <option value="flat">เหมาคงที่ (บาท)</option>
+            <option value="hourly">รายชั่วโมง (฿50/ชม. + เพดาน)</option>
+          </select>
+        </label>
+        <label class="field-label" style="margin-bottom:0">ราคา / เพดาน (บาท)
+          <input type="number" id="pr-amount" min="0" value="100">
+        </label>
+      </div>
+      <label class="field-label" style="margin-bottom:12px">เวลาผ่อนผัน (นาที)
+        <input type="number" id="pr-grace" min="0" max="60" value="10">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-green" id="pr-save">บันทึกโปรโมชั่น</button>
+        <button type="button" class="btn-ghost" id="pr-cancel">ยกเลิก</button>
+      </div>
+    `;
+    $('pr-save').onclick = async () => {
+      const label = $('pr-label').value.trim();
+      const type = $('pr-type').value;
+      const amount = Math.max(0, Math.round(Number($('pr-amount').value) || 0));
+      const grace = Math.max(0, Math.round(Number($('pr-grace').value) || 0));
+      if (!label) return showToast('กรุณากรอกชื่อโปรโมชั่น');
+      await transact(next => {
+        next.customPromos ??= [];
+        const id = 'promo_' + Date.now();
+        const entry = type === 'flat'
+          ? { id, label, grace: 0, cap: amount, flat: amount, active: true }
+          : { id, label, grace, cap: amount, active: true };
+        next.customPromos.push(entry);
+        logSettingsAudit(next, 'เพิ่มโปรโมชั่น', `${label} (${type === 'flat' ? 'เหมา' : 'เพดาน'} ฿${amount})`);
+      });
+      closeTagModal();
+      renderSettings();
+      showToast(`เพิ่มโปรโมชั่น "${label}" แล้ว`);
+    };
+    $('pr-cancel').onclick = closeTagModal;
+    $('tag-modal').hidden = false;
+  }
+
   function renderSettings() {
     const allowed = mayConfigure(currentRole());
     $('settings-reset-button').hidden = !allowed;
     $('settings-reset-access').hidden = allowed;
     $('set-save-hours').disabled = !allowed;
+    $('set-add-user').hidden = !allowed;
+    $('set-add-promo').hidden = !allowed;
 
     document.querySelectorAll('.set-tab').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.setTab === settingsTab);
@@ -4974,24 +5168,59 @@ import {
       $('set-panel-' + key).hidden = settingsTab !== key;
     });
 
-    $('set-users-body').innerHTML = Object.entries(ROLES).map(([username, info]) => {
-      const cls = username === 'staff' ? ' staff' : username === 'manager' ? ' manager' : '';
-      return `<tr><td><strong>${username}</strong></td><td>${info.name}</td><td><span class="set-role-badge${cls}">${info.label}</span></td><td>ใช้งาน</td></tr>`;
+    const accounts = allAccountsMap();
+    $('set-users-body').innerHTML = Object.values(accounts).map(info => {
+      const cls = info.role === 'staff' ? ' staff' : info.role === 'manager' ? ' manager' : '';
+      const statusHtml = info.active ? '<span class="set-perm-ok">ใช้งาน</span>' : '<span class="set-perm-no">ปิดใช้งาน</span>';
+      const actionHtml = allowed ? `<button type="button" class="row-btn" data-edit-user="${html(info.username)}">แก้ไข</button>` : '—';
+      return `<tr><td><strong>${html(info.username)}</strong></td><td>${html(info.name)}</td><td><span class="set-role-badge${cls}">${html(info.label)}</span></td><td>${statusHtml}</td><td style="text-align:right">${actionHtml}</td></tr>`;
     }).join('');
+    $('set-users-body').querySelectorAll('[data-edit-user]').forEach(btn => {
+      btn.onclick = () => openStaffModal(btn.dataset.editUser);
+    });
 
     $('set-open-time').value = state.storeSettings?.openingTime || '08:00';
     $('set-close-time').value = state.storeSettings?.closingTime || '24:00';
 
-    $('set-promos-body').innerHTML = Object.entries(PROMOS).map(([id, p]) => `
-      <tr>
-        <td><code>${id}</code></td>
-        <td>${p.label}</td>
+    const promos = allPromosMap();
+    $('set-promos-body').innerHTML = Object.entries(promos).map(([id, p]) => {
+      const priceText = p.cap === 0 ? 'ฟรี' : p.flat ? `เหมา ฿${p.flat}` : `เพดาน ฿${p.cap}`;
+      const stHtml = p.active ? '<span class="set-perm-ok">เปิดใช้</span>' : '<span class="set-perm-no">ปิด</span>';
+      const toggleBtn = allowed && id !== 'general'
+        ? `<button type="button" class="row-btn" data-toggle-promo="${html(id)}">${p.active ? 'ปิด' : 'เปิด'}</button>`
+        : '—';
+      return `<tr>
+        <td>${html(p.label)}</td>
         <td>${p.grace ? p.grace + ' นาที' : '—'}</td>
-        <td>${p.cap === 0 ? 'ฟรี' : p.flat ? 'เหมา ฿' + p.flat : '฿' + p.cap}</td>
-      </tr>`).join('');
+        <td>${priceText}</td>
+        <td>${stHtml}</td>
+        <td style="text-align:right">${toggleBtn}</td>
+      </tr>`;
+    }).join('');
+    $('set-promos-body').querySelectorAll('[data-toggle-promo]').forEach(btn => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.togglePromo;
+        const p = promos[pid];
+        if (!p) return;
+        await transact(next => {
+          if (p.builtin) {
+            next.disabledPromos ??= [];
+            if (p.active) { if (!next.disabledPromos.includes(pid)) next.disabledPromos.push(pid); }
+            else next.disabledPromos = next.disabledPromos.filter(x => x !== pid);
+          } else {
+            const target = (next.customPromos || []).find(x => x.id === pid);
+            if (target) target.active = !p.active;
+          }
+          logSettingsAudit(next, p.active ? 'ปิดโปรโมชั่น' : 'เปิดโปรโมชั่น', p.label);
+        });
+        renderSettings();
+        showToast(`${p.active ? 'ปิด' : 'เปิด'}โปรโมชั่น "${p.label}" แล้ว`);
+      };
+    });
 
     const q = ($('set-audit-search')?.value || '').trim().toLowerCase();
     const events = [];
+    for (const a of (state.settingsAudit || [])) events.push(a);
     for (const a of (state.rental?.audit || [])) {
       events.push({ at: a.at || 0, actor: ROLES[a.actor]?.name || a.actor || '—', kind: 'เช่าบอร์ดเกม', detail: `${a.action || ''} ${a.ref || ''}${a.reason ? ' · ' + a.reason : ''}` });
     }
@@ -5001,9 +5230,12 @@ import {
     events.sort((a, b) => b.at - a.at);
     const filtered = q ? events.filter(e => `${e.actor} ${e.kind} ${e.detail}`.toLowerCase().includes(q)) : events;
     $('set-audit-body').innerHTML = filtered.length
-      ? filtered.slice(0, 100).map(e => `<tr><td>${formatThaiDate(new Date(e.at))} ${formatTime(e.at)}</td><td>${e.actor}</td><td>${e.kind}</td><td>${e.detail}</td></tr>`).join('')
+      ? filtered.slice(0, 100).map(e => `<tr><td>${formatThaiDate(new Date(e.at))} ${formatTime(e.at)}</td><td>${html(e.actor)}</td><td>${html(e.kind)}</td><td>${html(e.detail)}</td></tr>`).join('')
       : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีประวัติรายการ</td></tr>';
   }
+
+  $('set-add-user').onclick = () => openStaffModal(null);
+  $('set-add-promo').onclick = openPromoModal;
 
   $('rep-range').onchange = renderReports;
   $('rep-acct').onchange = renderReports;
@@ -5022,7 +5254,10 @@ import {
     if (!/^\d{2}:\d{2}$/.test(openingTime) || !/^\d{2}:\d{2}$/.test(closingTime)) {
       return showToast('รูปแบบเวลาไม่ถูกต้อง ใช้ HH:MM (เช่น 08:00)');
     }
-    await transact(next => { next.storeSettings = { ...(next.storeSettings || {}), openingTime, closingTime }; });
+    await transact(next => {
+      next.storeSettings = { ...(next.storeSettings || {}), openingTime, closingTime };
+      logSettingsAudit(next, 'แก้ไขเวลาทำการ', `${openingTime}–${closingTime} น.`);
+    });
     showToast(`บันทึกเวลาทำการ ${openingTime}–${closingTime} น. แล้ว`);
   };
 
