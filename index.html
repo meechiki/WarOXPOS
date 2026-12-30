@@ -2466,7 +2466,7 @@ import { createFinanceUI } from './src/ui/finance.mjs';
 import { initializeFinance, financeRows } from './src/domain/finance.mjs';
 import { createCashClosingUI, businessStatusLabel } from './src/ui/cash-closing.mjs';
 import {
-  initializeCashClosing, activeBusinessDay, businessDayStatus, businessHours, requireOpenBusinessDay, closingReminder
+  initializeCashClosing, activeBusinessDay, businessDayStatus, businessHours, requireOpenBusinessDay, ensureOpenBusinessDay, closingReminder
 } from './src/domain/cash-closing.mjs';
 import { lineTotal, roundBaht, salesForDay } from './src/domain/pos-sales.mjs';
 import {
@@ -2746,7 +2746,7 @@ import {
   }
 
   function startSessions(next, tags, details, selection) {
-    const day = requireOpenBusinessDay(next,Date.now());
+    const day = ensureOpenBusinessDay(next, currentRole(), Date.now());
     const startedAt = Date.now();
     for (const tag of tags) {
       if (next.sessions[tag]) throw new Error(`ป้าย ${String(tag).padStart(2, '0')} ไม่ว่างแล้ว`);
@@ -2932,15 +2932,14 @@ import {
   }
 
   function maySell(settle=false) {
-    try {
-      requireOpenBusinessDay(loadState(),Date.now(),{settle});
-      return true;
-    } catch(error) {
+    const active = activeBusinessDay(loadState());
+    if (active?.status === 'closing') {
       closeTagModal();
-      showToast(error.message);
-      goTo('closing',settle?'close':'open');
+      showToast('กำลังปิดยอด กรุณายกเลิกการตรวจนับก่อนทำรายการใหม่');
+      goTo('closing','close');
       return false;
     }
+    return true;
   }
 
   window.addEventListener('pagehide',()=>localStorage.removeItem(draftKey));
@@ -3408,7 +3407,7 @@ import {
     $('modal-body').querySelectorAll('[data-recall]').forEach(btn => {
       const { id } = state.heldBills[Number(btn.dataset.recall)];
       btn.onclick = () => runChange(next => {
-        requireOpenBusinessDay(next,Date.now(),{settle:true});
+        ensureOpenBusinessDay(next, currentRole(), Date.now());
         const [picked] = next.heldBills.splice(heldIndex(next, id), 1);
         if (cart.length) next.heldBills.unshift(buildHeldBill(cart, next));
         return picked;
@@ -3530,8 +3529,9 @@ import {
 
   function startRentalPayment(request) {
     try {
-      requireOpenBusinessDay(state,Date.now());
-      const quote=rentalPaymentQuote(state,request,Date.now());
+      const now = Date.now();
+      ensureOpenBusinessDay(state, currentRole(), now);
+      const quote=rentalPaymentQuote(state,request,now);
       const paymentId='RP-'+crypto.randomUUID();
       beginSpecialPayment({
         rental:request,paymentId,
@@ -3632,7 +3632,7 @@ import {
     next.billSeq++;
     const { account, lines, total, category } = group;
     const role = currentRole();
-    const day = requireOpenBusinessDay(next,Date.now(),{settle:true});
+    const day = ensureOpenBusinessDay(next, currentRole(), Date.now());
     if (!day.participants.includes(role)) day.participants.push(role);
     const receipt = {
       id: `POS-${String(next.billSeq).padStart(5, '0')}`, at: Date.now(), account, category,
@@ -3674,6 +3674,7 @@ import {
         if (currentNav !== 'payment' || pending !== specialPayment) throw new Error('ยกเลิกการชำระเงินแล้ว');
         if (pending?.rental) {
           const at=Date.now();
+          ensureOpenBusinessDay(next,currentRole(),at);
           const payment=recordRentalPayment(next,pending.rental,pending.paymentId,Math.round(total*100),confirmation,currentRole(),at);
           if (pending.rental.kind==='order') {
             const order=next.rental.orders.find(row=>row.id===pending.rental.orderId);

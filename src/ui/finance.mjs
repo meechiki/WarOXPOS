@@ -12,8 +12,8 @@ import { readImport, getExcelLibrary } from './tabular-files.mjs';
 import { activeBusinessDay } from '../domain/cash-closing.mjs';
 
 const tabNames = {
-  overview:'กราฟและสรุป', ledger:'รายการเงินเข้า–ออก', accounts:'จัดการบัญชีและโอนภายใน',
-  payables:'เจ้าหนี้และรายการค้างชำระ', reconcile:'กระทบยอดบัญชี', approvals:'รายการรออนุมัติ'
+  overview:'สรุป', ledger:'รายการเงินเข้า–ออก', accounts:'บัญชี / โอนภายใน',
+  payables:'เจ้าหนี้ / ค้างชำระ', reconcile:'กระทบยอดบัญชี', approvals:'รออนุมัติ'
 };
 const statusNames = { draft:'ฉบับร่าง', pending:'รออนุมัติ', approved:'อนุมัติแล้ว', rejected:'ปฏิเสธ',
   cancelled:'ยกเลิก', paid:'จ่ายแล้ว', unpaid:'ยังไม่จ่าย', overdue:'เกินกำหนด', partial:'จ่ายบางส่วน',
@@ -28,10 +28,36 @@ const options = (items,selected) => Object.entries(items).map(([value,label])=>o
 const input = (name,label,value='',flags='') => `<label class="field-label">${label}<input name="${name}" value="${html(value)}" ${flags}></label>`;
 const select = (name,label,list) => `<label class="field-label">${label}<select name="${name}">${list}</select></label>`;
 const moneyInput = (name,label,value='',required=true) => input(name,label,value,`type="number" min="0" step="0.01" inputmode="decimal" ${required?'required':''}`);
-const dateInput = (name,label,value=today(),required=true) => input(name,label,value,`type="date" ${required?'required':''}`);
+const isoToDmy = iso => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+};
+const dmyToIso = input => {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+const dateInput = (name,label,value=today(),required=true) =>
+  input(name,label,isoToDmy(value),`type="text" inputmode="numeric" placeholder="31/12/2026" maxlength="10" autocomplete="off" data-dmy-date ${required?'required':''}`);
 const field = (form,name) => form.elements.namedItem(name);
 const value = (form,name) => field(form,name)?.value ?? '';
-const data = form => Object.fromEntries(new FormData(form));
+const data = form => {
+  const entries = Object.fromEntries(new FormData(form));
+  for (const el of form.querySelectorAll('[data-dmy-date]')) {
+    const raw = String(el.value || '').trim();
+    if (!raw) { entries[el.name] = ''; continue; }
+    const iso = dmyToIso(raw);
+    if (!iso) throw new Error('รูปแบบวันที่ไม่ถูกต้อง ใช้ dd/mm/yyyy (เช่น 31/12/2026)');
+    entries[el.name] = iso;
+  }
+  return entries;
+};
 const button = (action,label,css='btn-ghost') => `<button type="button" class="${css}" data-finance-action="${action}">${label}</button>`;
 const submit = label => `<button type="submit" class="btn-green">${label}</button>`;
 const accountOptions = (filter=()=>true) => Object.values(accounts).filter(filter).map(account=>opt(account.id,account.name)).join('');
@@ -240,7 +266,7 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
     };
     if (!Object.hasOwn(scopedTabs,tab)) tab='ledger';
     root.innerHTML=`<details class="finance-more"${tab==='ledger'?'':' open'}>
-      <summary>งานการเงินเพิ่มเติม</summary><div class="finance-actions" role="group" aria-label="งานการเงินเพิ่มเติม">
+      <summary>โอนย้าย / อนุมัติ / กระทบยอด</summary><div class="finance-actions" role="group" aria-label="งานการเงินเพิ่มเติม">
       ${Object.entries(scopedTabs).filter(([id])=>id!=='ledger').map(([id,label])=>`<button type="button" class="${id===tab?'btn-primary':'btn-ghost'}" data-finance-action="tab:${id}" aria-pressed="${id===tab}">${label}</button>`).join('')}
       ${button('refund','ขอคืนเงิน')}${!isSenior()&&canPostTransfer(getState(),getRole())?button('transfer','โอนภายใน'):''}
       ${isSenior()?button('categories','หมวดธุรกรรม')+button('export','ส่งออกข้อมูล'):''}
@@ -270,7 +296,13 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
         preset=selected;
         if (selected!=='custom') Object.assign(range,rangeFor(selected));
       } else {
-        range[key]=selected;
+        let nextVal=selected;
+        if (event.target.dataset.dmyDate!==undefined) {
+          const iso=dmyToIso(selected);
+          if (!iso) return;
+          nextVal=iso;
+        }
+        range[key]=nextVal;
         if (key==='to' && range.to<range.from) range.from=range.to;
       }
       render();
@@ -396,8 +428,9 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
     $('finance-ledger-filters').oninput=event=>{
       const {name,value}=event.target;
       if (name==='ledgerDate') {
-        if (!value) return;
-        ledgerDate=range.from=range.to=value;
+        const iso=dmyToIso(value);
+        if (!iso) return;
+        ledgerDate=range.from=range.to=iso;
         fillBalances();
       } else filters[name]=value;
       fillLedger();

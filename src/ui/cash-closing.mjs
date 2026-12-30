@@ -14,6 +14,21 @@ export const businessStatusLabel = {
 const labels={open:'เปิดยอดประจำวัน',close:'ปิดยอดประจำวัน',history:'ประวัติเปิด–ปิดยอด',issues:'แก้ไขและรายการผิดปกติ'};
 const handlingNames={deposit:'นำฝากแล้ว',cashTransit:'เงินรอนำฝาก',cashCustody:'นำออกไปดูแล',drawings:'ถอนทุน',expense:'จ่ายรายจ่ายที่อนุมัติแล้ว'};
 const number = new Intl.NumberFormat('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const isoToDmy = iso => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+};
+const dmyToIso = input => {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
 const money = value => value===null || value===undefined ? '—' : number.format(value/100)+' บาท';
 const labelDate = value => value ? new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium'}).format(new Date(value+'T00:00:00Z')) : '—';
 const timestamp = value => value ? new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}).format(value) : '—';
@@ -97,7 +112,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     root.innerHTML=`<div class="closing-tabs inventory-tabs" role="group" aria-label="เมนูเปิด–ปิดยอด">
       ${Object.entries(labels).map(([key,value])=>`<button type="button" data-close-action="tab" data-id="${key}" aria-pressed="${key===tab}">${value}</button>`).join('')}
     </div><section class="card closing-panel">
-      <header class="closing-heading"><div><h3>${labels[tab]}</h3><p>${day ? labelDate(day.date) : labelDate(businessDate(Date.now()))} · ${heading}</p></div></header>
+      <header class="closing-heading"><div><h3>${labels[tab]}</h3><p>${day ? labelDate(day.date) : labelDate(businessDate(Date.now()))} · ${heading} · รอบวันตัดเวลา 05:00 น. (รองรับรอบดึก Poker)</p></div></header>
       ${({open:openView,close:closeView,history:historyView,issues:issuesView}[tab])()}
     </section>`;
   }
@@ -247,7 +262,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     const entries=filteredHistory();
     const day=history().find(item=>item.id===selected);
     return main(`<div class="closing-fields" data-close-filters>
-      ${['from','to'].map(key=>`<label>${key==='from'?'ตั้งแต่วันที่':'ถึงวันที่'}<input type="date" name="${key}" value="${html(historyFilters[key])}"></label>`).join('')}
+      ${['from','to'].map(key=>`<label>${key==='from'?'ตั้งแต่วันที่':'ถึงวันที่'}<input type="text" inputmode="numeric" placeholder="31/12/2026" maxlength="10" autocomplete="off" data-dmy-date name="${key}" value="${html(isoToDmy(historyFilters[key]))}"></label>`).join('')}
       ${selectField('actor','พนักงาน',option('','ทุกคน')+Object.keys(roles).map(key=>option(key,user(key))).join(''))}
       ${selectField('status','สถานะ',option('','ทุกสถานะ')+option('matched','ยอดตรง')+option('difference','มีผลต่าง')+option('exception','ผิดปกติ'))}
     </div>${senior()?`<div class="closing-actions">${action('export','CSV','csv')}${action('export','Excel','xlsx')}${action('export','พิมพ์ / PDF','pdf')}</div>`:''}
@@ -274,7 +289,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
         html(item.reason)+' · '+html(user(item.actor)),item.status==='pending' ? (canApproveFinance(getRole())?action('decide','พิจารณา',item.id,'row-btn'):'รออนุมัติ') :
           `${item.status==='approved'?'อนุมัติแล้ว':'ปฏิเสธ'} · ${html(user(item.decidedBy))} · ${timestamp(item.decidedAt)} ${html(item.decisionNote||'')}`
       ]))}
-      ${['owner','mee'].includes(getRole())?form('reminder',`<div class="closing-fields"><label>แจ้งก่อนปิดร้าน (นาที)<input name="minutes" type="number" min="0" max="180"
+      ${['owner','mee','manager'].includes(getRole())?form('reminder',`<div class="closing-fields"><label>แจ้งก่อนปิดร้าน (นาที)<input name="minutes" type="number" min="0" max="180"
         value="${getState().cashClosing.reminderMinutes}" required></label></div><p>การแจ้งเตือนปรากฏขณะเปิดระบบ</p>`,'บันทึกแจ้งเตือน'):''}`);
   }
 
@@ -478,7 +493,13 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
       input.required=!detail.hidden;
       if (!detail.hidden) input.focus();
     } else if (target.closest('[data-close-filters]')) {
-      historyFilters={...historyFilters,[target.name]:target.value};
+      let nextVal = target.value;
+      if (target.dataset.dmyDate !== undefined) {
+        const iso = dmyToIso(target.value);
+        if (target.value.trim() && !iso) return;
+        nextVal = iso || '';
+      }
+      historyFilters={...historyFilters,[target.name]:nextVal};
       draw();
       root.querySelector(`[data-close-filters] [name="${target.name}"]`)?.focus();
     } else if (target.matches('[data-evidence]')) {

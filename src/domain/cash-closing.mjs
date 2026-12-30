@@ -72,6 +72,41 @@ export function requireOpenBusinessDay(state, now, { settle = false } = {}) {
   return day;
 }
 
+export function ensureOpenBusinessDay(state, actor, now) {
+  initializeCashClosing(state);
+  const existing = activeBusinessDay(state);
+  if (existing?.status === 'closing') throw new Error('กำลังปิดยอด กรุณายกเลิกการตรวจนับก่อนทำรายการใหม่');
+  if (existing?.status === 'open') return existing;
+  const date = businessDate(now);
+  const basis = cashBasis(state, date);
+  const expected = byAccount(cashBoxes, id => basis[id].expected);
+  const actual = byAccount(cashBoxes, id => basis[id].expected ?? 0);
+  const day = {
+    id: 'DAY-' + date + '-' + crypto.randomUUID(),
+    date,
+    status: 'open',
+    autoOpened: true,
+    openedAt: now,
+    openedBy: actor || 'system',
+    participants: actor ? [actor] : [],
+    opening: {
+      id: idFor('OPEN'),
+      countedAt: now,
+      countedBy: actor || 'system',
+      actual,
+      expected,
+      delta: byAccount(cashBoxes, () => 0),
+      note: 'เปิดรอบวันอัตโนมัติเมื่อเริ่มมีรายการ',
+      evidence: null
+    },
+    attempts: [],
+    events: [],
+    pendingDeposits: []
+  };
+  state.cashClosing.days.push(day);
+  return day;
+}
+
 function requireDay(state, id, status, actor) {
   requireOperator(actor);
   const day = activeBusinessDay(state);
