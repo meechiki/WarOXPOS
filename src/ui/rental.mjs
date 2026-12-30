@@ -237,7 +237,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ${game.cover?`<img src="${html(game.cover)}" loading="lazy" alt="ปก ${html(game.name)}">`:''}
       <div><strong>${html(game.id)} · ${html(game.category||'บอร์ดเกม')}</strong>
       <p>${html(game.thaiName||'')}</p><p>${config?.rate==null?'ยังไม่ได้กำหนดราคา':money(config.rate)+' / วัน'} · มัดจำ ${money(config?.deposit)}</p></div>
-      </div><div class="rental-actions">${button('configure','แก้ราคาและเงื่อนไข',gameId,'btn-primary')}${button('copy-new','+ เพิ่มกล่องเกม',gameId)}</div>
+      </div><div class="rental-actions">${button('configure','ตั้งค่าการเช่า',gameId,'btn-primary')}</div>
       ${table(['รหัสกล่อง','บาร์โค้ด','สถานะ','จัดการ'],records().copies.filter(copy=>copy.gameId===gameId).map(copy=>[
         html(copy.id),html(copy.barcode),status(copy.status),button('print-barcode','ฉลาก',copy.id,'row-btn')+' '+button('copy-edit','แก้ไข',copy.id,'row-btn')
       ]))}<div class="modal-actions">${close}</div>`);
@@ -249,9 +249,15 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       cost('late','ค่าปรับล่าช้าต่อวัน',item.late)+cost('lost','ชดเชยเมื่อสูญหาย',item.lost))+
       `<label class="field-label">รายละเอียดอุปกรณ์<textarea name="components" rows="3" placeholder="เช่น การ์ด 40 ใบ ลูกเต๋า 2 ลูก">${html(item.components||'')}</textarea></label>`+
       check('enabled','เปิดให้เช่า',item.enabled),'บันทึก',
-      form=>mutate((state,actor,now)=>configureRentalGame(state,gameId,{
-        ...Object.fromEntries(new FormData(form)),enabled:checked(form,'enabled'),reason:'บันทึกจากหน้าค่าเช่าและมัดจำ'
-      },actor,now)),()=>gameDialog(gameId));
+      form=>mutate((state,actor,now)=>{
+        const enabled=checked(form,'enabled');
+        configureRentalGame(state,gameId,{
+          ...Object.fromEntries(new FormData(form)),enabled,reason:'บันทึกจากหน้าตั้งค่าการเช่า'
+        },actor,now);
+        if (enabled && !state.rental.copies.some(copy=>copy.gameId===gameId)) {
+          saveRentalCopy(state,{gameId,status:'available'},actor,now);
+        }
+      }),()=>gameDialog(gameId));
   }
 
   function copyForm(gameId,copy) {
