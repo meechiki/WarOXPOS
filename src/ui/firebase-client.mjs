@@ -71,19 +71,28 @@ export async function createStaffAuthAccount(email, password) {
   }
 }
 
-export async function pushPosState(state, actorLabel = '') {
+export async function pushPosState(state, actorLabel = '', expectedPayload) {
   const { fsMod, auth, db } = await ensureFirebase();
   if (!auth.currentUser) return false;
   const payload = JSON.stringify(state);
   const now = Date.now();
   lastPushAt = now;
   const ref = fsMod.doc(db, 'posState', STORE_DOC_ID);
-  await fsMod.setDoc(ref, {
+  const update = {
     payload,
     updatedAt: now,
     updatedBy: String(actorLabel || auth.currentUser.email || auth.currentUser.uid).slice(0, 128),
     resetId: String(state.resetId || '').slice(0, 128)
-  });
+  };
+  if (expectedPayload !== undefined) {
+    await fsMod.runTransaction(db, async transaction=>{
+      const previous=await transaction.get(ref);
+      if ((previous.data()?.payload ?? null)!==expectedPayload) {
+        throw new Error('ข้อมูลบนคลาวด์เปลี่ยนแล้ว กรุณาเปิดหน้ารายงานและตรวจยอดอีกครั้ง');
+      }
+      transaction.set(ref,update);
+    });
+  } else await fsMod.setDoc(ref,update);
   return true;
 }
 

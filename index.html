@@ -2315,6 +2315,7 @@ td {
               <option value="today">วันนี้</option>
               <option value="7d" selected>ย้อนหลัง 7 วัน</option>
               <option value="30d">ย้อนหลัง 30 วัน</option>
+              <option value="2026">ปี 2569</option>
               <option value="all">ทั้งหมด</option>
             </select>
             <select id="rep-acct" aria-label="หมวดบัญชี">
@@ -2323,17 +2324,18 @@ td {
               <option value="food">ขนม / เครื่องดื่ม</option>
             </select>
           </div>
-          <button type="button" class="btn-primary" id="rep-export-csv">Export CSV / Excel</button>
+          <button type="button" class="btn-primary" id="rep-export-csv">ส่งออก CSV</button>
         </div>
+        <div id="rep-history-info" hidden></div>
         <div class="kpi-grid">
           <div class="kpi-card"><span>ยอดขายรวม</span><strong id="rep-total">฿0</strong><small id="rep-total-sub">ช่วงเวลาที่เลือก</small></div>
           <div class="kpi-card"><span>ค่าเล่น / การ์ด / เช่า</span><strong id="rep-bg">฿0</strong><small>บัญชีที่ 1 (บอร์ดเกม)</small></div>
           <div class="kpi-card"><span>ขนม / เครื่องดื่ม</span><strong id="rep-food">฿0</strong><small>บัญชีที่ 2 (สินค้า)</small></div>
-          <div class="kpi-card"><span>จำนวนบิลขาย</span><strong id="rep-count">0 บิล</strong><small id="rep-avg">เฉลี่ย ฿0 / บิล</small></div>
+          <div class="kpi-card"><span>จำนวนบิลจาก POS</span><strong id="rep-count">0 บิล</strong><small id="rep-avg">เฉลี่ย ฿0 / บิล</small></div>
         </div>
         <div class="rep-grid">
           <div class="card">
-            <div class="card-head"><h3>แนวโน้มยอดขายรายวัน</h3></div>
+            <div class="card-head"><h3 id="rep-trend-title">แนวโน้มยอดขายรายวัน</h3></div>
             <div class="rep-bars" id="rep-bars"></div>
             <div class="rep-pay-row">
               <div class="rep-pay-box"><span>เงินสด</span><strong id="rep-cash">฿0</strong></div>
@@ -2476,6 +2478,11 @@ td {
             <button type="button" class="btn-ghost" id="fb-disconnect-btn" hidden>ออกจากบัญชี Firebase</button>
           </div>
           <div style="border-top:1px solid var(--border);padding-top:16px">
+            <h2>ประวัติการขาย</h2>
+            <p>นำเข้ายอดปี 2569 จาก Excel หรือ Google Sheets สำหรับดูในรายงาน</p>
+            <button type="button" class="btn-primary" id="rep-import-history" style="margin-bottom:20px">นำเข้า Excel / Google Sheets</button>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:16px">
             <h2>สำรองและกู้คืนข้อมูล (JSON)</h2>
             <p>บันทึกข้อมูลทั้งระบบเป็นไฟล์สำรอง หรือกู้คืนข้อมูลเมื่อเปลี่ยนเครื่อง</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
@@ -2532,6 +2539,8 @@ import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src
 import { signInWithEmail, signOutFirebase, onFirebaseAuth, pushPosState, pullPosStateOnce, subscribePosState } from './src/ui/firebase-client.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
 import { createRentalUI } from './src/ui/rental.mjs';
+import { openReportHistoryImport } from './src/ui/report-history.mjs';
+import { historyYear, historyGroups, historyChannels, prepareReportHistory } from './src/domain/report-history.mjs';
 import { initializeRental, rentalPaymentQuote, recordRentalPayment, handoverRental } from './src/domain/rental.mjs';
 import { createFinanceUI } from './src/ui/finance.mjs';
 import { initializeFinance, financeRows } from './src/domain/finance.mjs';
@@ -2797,12 +2806,13 @@ import {
     if (next.settingsAudit.length > 200) next.settingsAudit.length = 200;
   }
 
-  function transact(change, { cashClosing = false } = {}) {
+  function transact(change, { cashClosing = false, syncHistory = false } = {}) {
     const actor = currentRole();
     const resetId = state.resetId;
     async function write() {
       if (!actor || actor !== currentRole()) throw new Error('กรุณาเข้าสู่ระบบเพื่อทำรายการ');
-      const next = localStorage.getItem(STATE_KEY) === null ? structuredClone(state) : loadState();
+      const previous = localStorage.getItem(STATE_KEY);
+      const next = previous === null ? structuredClone(state) : loadState();
       if (next.resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
       const day = activeBusinessDay(next);
       const frozen = !cashClosing && day?.status==='closing' ? JSON.stringify(financeRows(next,'owner')) : null;
@@ -2823,9 +2833,13 @@ import {
           }
         }
       }
+      const connected = fbConnected;
+      if (syncHistory && connected && !await pushPosState(next, currentUserInfo()?.name || actor, previous)) {
+        throw new Error('กรุณาเชื่อมต่อ Firebase อีกครั้งก่อนบันทึก');
+      }
       localStorage.setItem(STATE_KEY, JSON.stringify(next));
       state = next;
-      if (fbConnected) {
+      if (connected && !syncHistory) {
         pushPosState(next, currentUserInfo()?.name || actor).catch(err => {
           console.warn('Firebase sync failed:', err);
         });
@@ -5083,13 +5097,52 @@ import {
       : 0;
     return (state.salesHistory || []).filter(s => {
       if (s.at < startCut) return false;
+      if (range === '2026' && !shopDateTime(s.at).date.startsWith('2026-')) return false;
       if (acct !== 'all' && s.account !== acct) return false;
       return true;
     });
   }
 
+  function filterReportHistory() {
+    const archive = state.reportHistory2026;
+    if (!archive) return [];
+    const range = $('rep-range').value;
+    const group = $('rep-acct').value;
+    const now = Date.now();
+    const today = shopDateTime(now).date;
+    const from = range === 'today' ? today : range === '7d' || range === '30d'
+      ? shopDateTime(now - Number.parseInt(range,10)*86400000).date : '';
+    const active = prepareReportHistory(archive,state.salesHistory || [],at=>shopDateTime(at).date,false);
+    return active.sales.filter(([day,unit])=>{
+      const date = `${historyYear}-${day}`;
+      return date >= from && date <= today && (group === 'all' || group === historyGroups[unit]);
+    });
+  }
+
+  function renderReportHistoryInfo(count, amount, unknown) {
+    const info = $('rep-history-info');
+    const archive = state.reportHistory2026;
+    info.hidden = !archive;
+    if (!archive) return;
+    const money = value=>value.toLocaleString('th-TH',{maximumFractionDigits:2})+' บาท';
+    const states = [
+      archive.heldCount ? `รอยืนยันปี ${archive.heldCount} รายการ` : '',
+      archive.duplicated ? `พบรายการซ้ำข้ามชีต ${archive.duplicated} รายการ` : '',
+      archive.overlap ? `ข้ามหลังเริ่มใช้ POS ${archive.overlap} รายการ` : '',
+      unknown ? `ช่องทางชำระไม่ชัด ${money(unknown)}` : ''
+    ].filter(Boolean);
+    info.innerHTML = `<div class="card"><strong>ประวัติ Excel ปี 2569</strong> · ${count.toLocaleString('th-TH')} รายการในช่วงที่เลือก · ${money(amount)}
+      ${states.length ? `<p>${states.join(' · ')}</p>` : ''}
+      ${archive.cash?.length ? `<details><summary>บันทึกจากชีตเงินสด (${archive.cash.length})</summary><div class="table-wrap"><table>
+        <thead><tr><th>วันที่</th><th>บัญชี</th><th>รายการ</th><th>เงินเข้า</th><th>เงินออก</th><th>แถวในไฟล์</th></tr></thead><tbody>
+        ${archive.cash.map(([date,group,note,credit,debit,,row])=>`<tr><td>${html(date||'ไม่ระบุวันที่')}</td><td>${group===0?'บอร์ดเกม':'ขนม / เครื่องดื่ม'}</td><td>${html(note)}</td><td>${money(credit/100)}</td><td>${money(debit/100)}</td><td>${row}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}</div>`;
+  }
+
   function renderReports() {
     const rows = filterReportSales();
+    const history = filterReportHistory();
+    let historicalAmount = 0, unknown = 0, liveTotal = 0;
     let total = 0, bg = 0, food = 0, cash = 0, transfer = 0, mixed = 0;
     const byDay = new Map();
     const itemTotals = new Map();
@@ -5097,13 +5150,13 @@ import {
     for (const s of rows) {
       const amt = Number(s.total) || 0;
       total += amt;
+      liveTotal += amt;
       if (s.account === 'boardgame') bg += amt; else food += amt;
       if (s.method === 'cash') cash += amt;
       else if (s.method === 'transfer') transfer += amt;
       else mixed += amt;
 
-      const d = new Date(s.at || Date.now());
-      const key = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const key = shopDateTime(s.at || Date.now()).date;
       byDay.set(key, (byDay.get(key) || 0) + amt);
 
       if (s.category === 'Membership / Save Pass') continue;
@@ -5119,29 +5172,51 @@ import {
       }
     }
 
+    for (const [day,unit,channelIndex,value,qty,nameIndex] of history) {
+      const amt=value/100;
+      const key=`${historyYear}-${day}`;
+      historicalAmount+=amt;
+      total+=amt;
+      if (unit===0) bg+=amt; else food+=amt;
+      if (channelIndex===0) cash+=amt;
+      if (channelIndex===1) transfer+=amt;
+      if (channelIndex===2) mixed+=amt;
+      if (channelIndex===3) unknown+=amt;
+      byDay.set(key,(byDay.get(key)||0)+amt);
+      if (unit===1) {
+        const name=state.reportHistory2026.names[nameIndex];
+        const prev=itemTotals.get(name)||{qty:0,total:0};
+        itemTotals.set(name,{qty:prev.qty+qty,total:prev.total+amt});
+      }
+    }
+    renderReportHistoryInfo(history.length,historicalAmount,unknown);
     $('rep-total').textContent = `฿${total.toLocaleString('th-TH')}`;
     $('rep-bg').textContent = `฿${bg.toLocaleString('th-TH')}`;
     $('rep-food').textContent = `฿${food.toLocaleString('th-TH')}`;
     $('rep-count').textContent = `${rows.length} บิล`;
-    $('rep-avg').textContent = rows.length ? `เฉลี่ย ฿${Math.round(total / rows.length).toLocaleString('th-TH')} / บิล` : 'เฉลี่ย ฿0 / บิล';
+    $('rep-avg').textContent = rows.length ? `เฉลี่ย ฿${Math.round(liveTotal / rows.length).toLocaleString('th-TH')} / บิล POS` : 'ไม่มีบิล POS ในช่วงนี้';
     $('rep-cash').textContent = `฿${cash.toLocaleString('th-TH')}`;
     $('rep-transfer').textContent = `฿${transfer.toLocaleString('th-TH')}`;
     $('rep-mixed').textContent = `฿${mixed.toLocaleString('th-TH')}`;
 
-    const days = [...byDay.entries()].slice(-10);
+    const byMonth = new Map();
+    const monthly = byDay.size>10;
+    if (monthly) for (const [day,value] of byDay) byMonth.set(day.slice(0,7),(byMonth.get(day.slice(0,7))||0)+value);
+    const days = [...(monthly?byMonth:byDay)].sort(([a],[b])=>a.localeCompare(b));
+    $('rep-trend-title').textContent = monthly ? 'แนวโน้มยอดขายรายเดือน' : 'แนวโน้มยอดขายรายวัน';
     const maxDay = Math.max(1, ...days.map(([, v]) => v));
     $('rep-bars').innerHTML = days.length
       ? days.map(([label, val]) => `
         <div class="rep-bar-col">
           <span class="rep-bar-val">฿${val.toLocaleString('th-TH')}</span>
           <div class="rep-bar" style="height:${Math.max(8, Math.round((val / maxDay) * 100))}%"></div>
-          <span class="rep-bar-lbl">${label}</span>
+          <span class="rep-bar-lbl">${monthly?`${label.slice(5)}/${String(Number(label.slice(0,4))+543).slice(-2)}`:label.slice(5).split('-').reverse().join('/')}</span>
         </div>`).join('')
       : '<p style="margin:auto;color:#94a3b8;font-size:13.5px">ยังไม่มียอดขายในช่วงเวลาที่เลือก</p>';
 
     const top = [...itemTotals.entries()].sort((a, b) => b[1].qty - a[1].qty).slice(0, 10);
     $('rep-top-items').innerHTML = top.length
-      ? top.map(([name, stat]) => `<tr><td>${name}</td><td style="text-align:right">${stat.qty}</td><td style="text-align:right;font-weight:700">฿${stat.total.toLocaleString('th-TH')}</td></tr>`).join('')
+      ? top.map(([name, stat]) => `<tr><td>${html(name)}</td><td style="text-align:right">${stat.qty}</td><td style="text-align:right;font-weight:700">฿${stat.total.toLocaleString('th-TH')}</td></tr>`).join('')
       : '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีข้อมูลสินค้าขายดี</td></tr>';
 
     const pendingCount = (state.finance?.requests || []).filter(r => r.status === 'pending').length +
@@ -5153,16 +5228,27 @@ import {
 
   function exportReportsCsv() {
     const rows = filterReportSales();
-    const header = ['เลขบิล', 'วันที่เวลา', 'หมวดบัญชี', 'ช่องทางชำระ', 'ยอดรวม', 'ผู้รับชำระ'];
+    const history = filterReportHistory();
+    const channels = {cash:'เงินสด',transfer:'เงินโอน',mixed:'ผสม',unknown:'ไม่ระบุ'};
+    const header = ['เลขบิล', 'วันที่เวลา', 'หมวดบัญชี', 'ช่องทางชำระ', 'ยอดรวม', 'ผู้รับชำระ', 'ที่มา', 'สินค้า', 'แถวในชีต'];
     const lines = rows.map(s => [
       s.id || '',
       `${formatThaiDate(new Date(s.at))} ${formatTime(s.at)}`,
       ACCOUNT_LABEL[s.account] || s.account || '',
-      s.method === 'cash' ? 'เงินสด' : s.method === 'transfer' ? 'เงินโอน' : 'ผสม',
+      channels[s.method] || channels.unknown,
       s.total || 0,
-      s.by || ''
-    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
-    const csv = '\uFEFF' + [header.join(','), ...lines].join('\r\n');
+      s.by || '', 'POS', '', ''
+    ]);
+    for (const [day,unit,channel,value,,name,sheet,row] of history) lines.push([
+      '', `${historyYear}-${day}`, ACCOUNT_LABEL[historyGroups[unit]], channels[historyChannels[channel]], value/100,
+      '', state.reportHistory2026.sheets[sheet], state.reportHistory2026.names[name], row
+    ]);
+    const escape = value=>{
+      const cell = String(value ?? '');
+      const safe = typeof value === 'string' && /^[\s]*[=+\-@\t\r]/.test(cell) ? "'"+cell : cell;
+      return `"${safe.replace(/"/g,'""')}"`;
+    };
+    const csv = '\uFEFF' + [header,...lines].map(line=>line.map(escape).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -5172,7 +5258,7 @@ import {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    showToast(`ส่งออกรายงาน ${rows.length} บิลเรียบร้อยแล้ว`);
+    showToast(`ส่งออกรายงาน ${lines.length} รายการเรียบร้อยแล้ว`);
   }
 
   function openStaffModal(existingUsername) {
@@ -5714,6 +5800,12 @@ import {
   $('rep-range').onchange = renderReports;
   $('rep-acct').onchange = renderReports;
   $('rep-export-csv').onclick = exportReportsCsv;
+  $('rep-import-history').onclick = () => {
+    if (!canManageAll(currentRole())) return;
+    openReportHistoryImport({getState:()=>state, dateOf:at=>shopDateTime(at).date, isConnected:()=>fbConnected,
+      save:change=>transact(change,{syncHistory:true}), close:closeTagModal, showToast,
+      refresh:()=>{$('rep-range').value='2026';goTo('reports');}});
+  };
   document.querySelectorAll('.set-tab').forEach(btn => {
     btn.onclick = () => {
       settingsTab = btn.dataset.setTab;
