@@ -44,7 +44,24 @@ const comparison = (ids,expected,actual,delta) => table(['บัญชี','ต�
   html(accounts[id].name),money(expected[id]),money(actual[id]),
   `<span class="${delta[id] ? 'closing-warning-text' : ''}">${words(delta[id])}</span>`
 ]));
-const reasonFields = (ids,prefix,delta) => ids.filter(id=>delta[id]).map(id=>noteField(prefix+id,'เหตุผล · '+accounts[id].name,true)).join('');
+const reasonLabel='ยังไม่ทราบ ขอเช็กภายหลัง';
+function reasonFields(ids,prefix,delta) {
+  return ids.filter(id=>delta[id]).map(id=>{
+    const presets=accounts[id].method==='cash'
+      ? ['เงินสดเข้า–ออกยังไม่บันทึก','ยอดรับหรือเงินทอนคลาดเคลื่อน']
+      : ['ยอดโอนไม่ตรงวันทำการ','รายการโอนยังไม่บันทึก'];
+    return `<div class="closing-reason"><label>${html(accounts[id].name)} · ${words(delta[id])}
+      <select name="${prefix+id}" required data-variance-reason>
+        ${option('','เลือกเหตุผล')}${[reasonLabel,...presets].map(reason=>option(reason,reason)).join('')}${option('other','ระบุสาเหตุอื่น')}
+      </select></label>
+      <label hidden>ระบุสาเหตุ<input name="${prefix}note-${id}" maxlength="250"></label></div>`;
+  }).join('');
+}
+
+const readReasons = (ids,data,prefix) => Object.fromEntries(ids.map(id=>{
+  const selected=data.get(prefix+id);
+  return [id,selected==='other'?data.get(prefix+'note-'+id):selected];
+}));
 
 export function createCashClosingUI({ getState,getRole,transact,roles,showToast,getDrafts,navigate }) {
   const root=document.getElementById('closing-view');
@@ -63,6 +80,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     <div class="closing-actions">${submit(label)}</div></form>`;
   const message=(title,copy)=>`<div class="closing-note"><strong>${title}</strong><p>${copy}</p></div>`;
   const boxGroup=(title,fields)=>`<fieldset class="closing-fieldset"><legend>${title}</legend><div class="closing-fields">${fields}</div></fieldset>`;
+  const varianceSection = fields => fields ? boxGroup('สาเหตุที่ยอดต่างกัน',fields) : '';
   const main = content => `<div class="closing-content">${content}</div>`;
 
   function select(name) {
@@ -92,7 +110,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     if (day?.status==='opening') {
       const opening=day.opening;
       return main(comparison(cashBoxes,opening.expected,opening.actual,opening.delta)+evidencePreview(opening.evidence)+
-        form('confirm-opening',`<div class="closing-fields">${reasonFields(cashBoxes,'reason-',opening.delta)}</div>
+        form('confirm-opening',`${varianceSection(reasonFields(cashBoxes,'reason-',opening.delta))}
           <input type="hidden" name="day" value="${html(day.id)}">
           ${action('cancel-opening','ยกเลิกและตรวจนับใหม่',day.id)}`,'ยืนยันเปิดยอด'));
     }
@@ -138,7 +156,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     }
     if (!attempt || recount) {
       const title=day.attempts.length?'ตรวจนับใหม่หลังเห็นยอดระบบ':'ตรวจนับจริงก่อนดูยอดระบบ';
-      return main(form('count-closing',message(title,'ตรวจเงินสดทั้งสองกล่อง และกรอกยอดเงินโอนจากการขายในรอบนี้ตามแอปธนาคารหรือ Statement')+
+      return main(form('count-closing',message(title,'กรอกยอดเงินสดที่นับได้และยอดโอนรับตามรายการของรอบนี้จากแอปธนาคาร หากรอบนี้ไม่มีเงินโอนรับจากรายการในร้าน ให้กรอก 0 บาท')+
         `<input type="hidden" name="day" value="${html(day.id)}"><input type="hidden" name="previous" value="${html(day.work.latest||'')}">`+
         boxGroup('นับเงินสด',accountFields(cashBoxes,'cash-'))+boxGroup('ตรวจยอดโอนจากการขาย',accountFields(bankAccounts,'bank-'))+
         `<div class="closing-fields">${day.attempts.length?noteField('reason','เหตุผลที่ตรวจนับใหม่',true):''}${evidenceField()}</div>`+
@@ -147,7 +165,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     return main(`<h4>ผลตรวจนับครั้งที่ ${attempt.number}${attempt.recount?' · ตรวจใหม่หลังเห็นยอดระบบ':''}</h4>${countView(attempt)}
       <div class="closing-actions">${action('recount','ตรวจนับใหม่')}${action('cancel-closing','ยกเลิกการปิดยอด',day.id)}</div>
       ${form('plan',`<input type="hidden" name="day" value="${html(day.id)}"><input type="hidden" name="attempt" value="${html(attempt.id)}">
-        <div class="closing-fields">${reasonFields(cashBoxes,'reason-',attempt.cashDelta)}${reasonFields(bankAccounts,'reason-',attempt.bankDelta)}</div>
+        ${varianceSection(reasonFields(cashBoxes,'reason-',attempt.cashDelta)+reasonFields(bankAccounts,'reason-',attempt.bankDelta))}
         <h4>จัดการเงินสดหลังตรวจนับ</h4><p>เว้นช่องยอดเงินว่างเพื่อเก็บเงินไว้ในกล่อง</p>
         ${cashBoxes.map(id=>handlingFields(id)).join('')}${noteField('note','หมายเหตุปิดยอด (ถ้ามี)')}`,'ตรวจสอบสรุป')}`);
   }
@@ -279,8 +297,8 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
       withdrawType:data.get('type-'+id), withdrawNote:data.get('withdrawNote-'+id), expense:data.get('expense-'+id), depositNote:data.get('depositNote-'+id),
       depositEvidence:await readEvidence(data.get('depositEvidence-'+id))
     }])));
-    return {attempt:data.get('attempt'), handling, note:data.get('note'), cashReasons:getValues(cashBoxes,data,'reason-'),
-      bankReasons:getValues(bankAccounts,data,'reason-')};
+    return {attempt:data.get('attempt'), handling, note:data.get('note'), cashReasons:readReasons(cashBoxes,data,'reason-'),
+      bankReasons:readReasons(bankAccounts,data,'reason-')};
   }
 
   async function onSubmit(event) {
@@ -302,7 +320,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
           break;
         }
         case 'confirm-opening':
-          await transact(state=>confirmOpening(state,day,getValues(cashBoxes,data,'reason-'),actor,now));
+          await transact(state=>confirmOpening(state,day,readReasons(cashBoxes,data,'reason-'),actor,now));
           showToast('เปิดยอดประจำวันแล้ว');
           break;
         case 'count-closing': {
@@ -447,7 +465,13 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
   root.addEventListener('click',onClick);
   root.addEventListener('change',async event=>{
     const target=event.target;
-    if (target.closest('[data-close-filters]')) {
+    if (target.matches('[data-variance-reason]')) {
+      const detail=target.parentElement.nextElementSibling;
+      const input=detail.querySelector('input');
+      detail.hidden=target.value!=='other';
+      input.required=!detail.hidden;
+      if (!detail.hidden) input.focus();
+    } else if (target.closest('[data-close-filters]')) {
       historyFilters={...historyFilters,[target.name]:target.value};
       draw();
       root.querySelector(`[data-close-filters] [name="${target.name}"]`)?.focus();

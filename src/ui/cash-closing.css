@@ -37,3 +37,7 @@
   .closing-panel { padding:10px; }
   .closing-table table { min-width:410px; }
 }
+
+.closing-reason label { display:block; font-size:13px; font-weight:650; }
+.closing-reason label[hidden] { display:none; }
+.closing-reason label + label { margin-top:8px; }
