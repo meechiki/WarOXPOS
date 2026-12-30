@@ -616,6 +616,27 @@ export function completeRentalRefund(state,refundId,actor,now) {
   audit(state,'จ่ายคืนเงินจริง',refund.id,'approved',refund.status,refund.reason,actor,now);
 }
 
+export function completeDepositRefundNow(state,orderId,itemId,input,actor,now) {
+  requireOperator(actor);
+  const day=requireOpenBusinessDay(state,now);
+  const order=orderFor(state,orderId);
+  const item=itemFor(order,itemId);
+  const amountDue=item.balance?.refundDue||0;
+  if (!amountDue) fail('รายการนี้ไม่มียอดมัดจำที่ต้องคืน');
+  if (!['cash-a','bank-a'].includes(input.account)) fail('เลือกบัญชีที่ใช้คืนเงิน');
+  const reason=text(input.reason)||'คืนมัดจำหลังรับคืนเกม';
+  const refund={id:id('RF'),orderId,itemId,amount:amountDue,account:input.account,reason,
+    actor,at:now,status:'paid',decisionBy:actor,decisionAt:now,decisionNote:'คืนมัดจำทันที',paidAt:now,paidBy:actor};
+  state.rental.refunds.push(refund);
+  item.refundRequest=refund.id;
+  item.balance.refundDue=0;
+  state.rental.cashJournal.push({id:refund.id,ref:order.id,kind:'rentalRefund',category:journalLabels.rentalRefund,
+    date:day.date,businessDayId:day.id,at:now,actor,account:refund.account,amount:-amountDue,note:reason});
+  if (!day.participants.includes(actor)) day.participants.push(actor);
+  audit(state,'คืนมัดจำทันที',orderId,null,refund,reason,actor,now);
+  return refund;
+}
+
 export function cancelRentalOrder(state,orderId,input,actor,now) {
   requireOperator(actor);
   const order=orderFor(state,orderId);

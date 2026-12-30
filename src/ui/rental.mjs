@@ -5,7 +5,7 @@ import {
   RENTAL_DAY, rentalDateTime, rentalCatalog, rentalMaster, importRentalCatalog, syncRentalGuide, configureRentalGame, saveRentalCopy,
   findRentalCopy, rentalConflict, quoteRental, createRentalOrder, rentalStatus, rentalHistory, rentalMetrics, rentalLateQuote, rentalReturnQuote,
   preparePickup, changeReservedCopy, inspectBeforeRental, handoverRental, proposeRentalExtension, cancelRentalExtension, returnRentalItems,
-  requestRentalRefund, decideRentalRefund, completeRentalRefund, cancelRentalOrder, saveRentalSettings, saveRentalPromotion,
+  requestRentalRefund, decideRentalRefund, completeRentalRefund, completeDepositRefundNow, cancelRentalOrder, saveRentalSettings, saveRentalPromotion,
   recognizePendingRental, reportRentalNoShow, rentalReports
 } from '../domain/rental.mjs';
 import { html } from './membership.mjs';
@@ -440,8 +440,8 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
     const request=records().refunds.find(ref=>ref.id===item.refundRequest);
     return (item.balance.extraDue?button('pay-extra','รับเงินส่วนต่าง',key,'row-btn'):'')+
       (item.balance.refundDue&&['pending','approved'].includes(request?.status)?button('refund-detail',statusNames[request.status],request.id,'row-btn'):
-        item.balance.refundDue?button('refund','ขอคืนเงินมัดจำ',key,'row-btn'):'')+
-      button('settlement-print','ใบรับคืน',key,'row-btn');
+        item.balance.refundDue?button('refund','คืนมัดจำ',key,'btn-green'):'')+
+      (tab==='history'?button('settlement-print','ใบรับคืน',key,'row-btn'):'');
   }
 
   function orderDialog(orderId) {
@@ -641,11 +641,22 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
   }
 
   function refundForm(order,item) {
-    formDialog(item?'ขอคืนเงินมัดจำ':'ขอคืนเงินและยกเลิก',
-      `<p>ยอดต้องคืน <strong>${money(item?.balance?.refundDue??order.paid)}</strong> · จ่ายเงินจริงหลังอนุมัติ</p>`+
+    if (item) {
+      const amountDue=item.balance?.refundDue||0;
+      formDialog('คืนเงินมัดจำ · '+html(item.copyId),
+        `<p style="margin:0;font-size:15px">ยอดมัดจำที่ต้องคืน <strong style="color:var(--green)">${money(amountDue)}</strong></p>`+
+        select('account','ช่องทางที่คืนเงิน',options({'cash-a':'เงินสด (บอร์ดเกมและการ์ด)','bank-a':'เงินโอน (บอร์ดเกมและการ์ด)'}))+
+        note('reason','หมายเหตุ (ไม่บังคับ)','คืนมัดจำหลังรับคืนเกม'),
+        'ยืนยันคืนมัดจำ '+money(amountDue),
+        form=>mutate((state,actor,now)=>completeDepositRefundNow(state,order.id,item.id,Object.fromEntries(new FormData(form)),actor,now)),
+        ()=>orderDialog(order.id),'คืนมัดจำเรียบร้อยแล้ว');
+      return;
+    }
+    formDialog('ขอคืนเงินและยกเลิก',
+      `<p>ยอดต้องคืน <strong>${money(order.paid)}</strong> · จ่ายเงินจริงหลังอนุมัติ</p>`+
       select('account','บัญชีที่ใช้คืน',options({'cash-a':'เงินสดบอร์ดเกมและการ์ด','bank-a':'ธนาคารบอร์ดเกมและการ์ด'}))+
       note('reason','เหตุผล','',true),'ส่งขออนุมัติ',
-      form=>mutate((state,actor,now)=>requestRentalRefund(state,order.id,item?.id,Object.fromEntries(new FormData(form)),actor,now)),
+      form=>mutate((state,actor,now)=>requestRentalRefund(state,order.id,null,Object.fromEntries(new FormData(form)),actor,now)),
       refund=>refundDialog(refund.id));
   }
 
