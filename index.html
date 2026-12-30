@@ -1916,6 +1916,21 @@ td {
 @media (max-width: 960px) {
   .rep-grid, .set-grid { grid-template-columns:1fr; overflow-y:auto; }
 }
+.nav-badge {
+  margin-left:auto;
+  min-width:20px;
+  height:20px;
+  padding:0 6px;
+  border-radius:999px;
+  background:#f97316;
+  color:#ffffff;
+  font-size:11.5px;
+  font-weight:800;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.nav-badge.checkout { background:#dc2626; }
 </style>
   <link rel="stylesheet" href="./src/ui/membership.css">
   <link rel="stylesheet" href="./src/ui/inventory.css">
@@ -2418,7 +2433,10 @@ td {
         <div id="set-panel-promos" class="card" hidden>
           <div class="card-head">
             <h3>โปรโมชั่นค่าเล่น</h3>
-            <button type="button" class="btn-primary" id="set-add-promo" style="padding:8px 12px;font-size:13px">+ เพิ่มโปรโมชั่น</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn-ghost" id="set-go-rental-promo" style="padding:8px 12px;font-size:13px">โปรโมชั่นเช่าบอร์ดเกม →</button>
+              <button type="button" class="btn-primary" id="set-add-promo" style="padding:8px 12px;font-size:13px">+ เพิ่มโปรโมชั่น</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
@@ -2442,10 +2460,21 @@ td {
         </div>
 
         <section id="set-panel-system" class="card settings-panel" hidden>
-          <h2>ข้อมูลบนเครื่องนี้</h2>
-          <p>ล้างข้อมูล WAROX POS ในเบราว์เซอร์นี้และเริ่มใหม่</p>
-          <p id="settings-reset-access" hidden>เฉพาะ Owner และ IT Admin ที่รีเซ็ตข้อมูลได้</p>
-          <button type="button" class="btn-danger" id="settings-reset-button">รีเซ็ตข้อมูลทั้งหมด</button>
+          <h2>สำรองและกู้คืนข้อมูล (JSON)</h2>
+          <p>บันทึกข้อมูลทั้งระบบเป็นไฟล์สำรอง หรือกู้คืนข้อมูลเมื่อเปลี่ยนเครื่อง (ใช้ระหว่างรอเชื่อม Firebase)</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+            <button type="button" class="btn-primary" id="settings-export-json">สำรองข้อมูล (Export JSON)</button>
+            <label class="btn-ghost" style="display:inline-flex;align-items:center;cursor:pointer;margin:0">
+              กู้คืนข้อมูล (Import JSON)
+              <input type="file" id="settings-import-json" accept="application/json,.json" hidden>
+            </label>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:16px">
+            <h2>ข้อมูลบนเครื่องนี้</h2>
+            <p>ล้างข้อมูล WAROX POS ในเบราว์เซอร์นี้และเริ่มใหม่</p>
+            <p id="settings-reset-access" hidden>เฉพาะ Owner, IT Admin และ Manager ที่รีเซ็ตข้อมูลได้</p>
+            <button type="button" class="btn-danger" id="settings-reset-button">รีเซ็ตข้อมูลทั้งหมด</button>
+          </div>
         </section>
       </div>
 
@@ -3096,7 +3125,7 @@ import {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'nav-btn' + (item.id === currentNav ? ' active' : '');
-      btn.innerHTML = `<span class="nav-icon">${item.icon}</span><span>${item.label}</span>`;
+      btn.innerHTML = `<span class="nav-icon">${item.icon}</span><span>${item.label}</span>${item.id === 'checkin' ? '<span class="nav-badge" id="nav-checkin-badge" hidden>0</span>' : ''}`;
       btn.onclick = () => {
         if ((item.id === 'reports' || item.id === 'settings') && !canManageAll(currentRole())) {
           showToast('เฉพาะ Owner, IT Admin และ Manager ที่เข้าใช้งานเมนูนี้ได้');
@@ -5361,9 +5390,14 @@ import {
     $('set-tables-body').innerHTML = tblList.map(t => {
       const busy = Object.values(state.sessions || {}).some(s => s.table === t.id);
       const badge = t.type === 'private' ? '<span class="set-role-badge manager">Private</span>' : '<span class="set-role-badge staff">โต๊ะปกติ</span>';
-      const delBtn = allowed ? `<button type="button" class="row-btn pay" data-del-table="${html(t.id)}"${busy ? ' disabled title="มีลูกค้ากำลังใช้งาน"' : ''}>ลบ</button>` : '—';
-      return `<tr><td><strong>${html(t.id)}</strong></td><td>${badge}</td><td>${t.max} คน</td><td style="text-align:right">${delBtn}</td></tr>`;
+      const actions = allowed
+        ? `<div style="display:inline-flex;gap:6px"><button type="button" class="row-btn" data-edit-table="${html(t.id)}">แก้ไข</button><button type="button" class="row-btn pay" data-del-table="${html(t.id)}"${busy ? ' disabled title="มีลูกค้ากำลังใช้งาน"' : ''}>ลบ</button></div>`
+        : '—';
+      return `<tr><td><strong>${html(t.id)}</strong></td><td>${badge}</td><td>${t.max} คน</td><td style="text-align:right">${actions}</td></tr>`;
     }).join('');
+    $('set-tables-body').querySelectorAll('[data-edit-table]').forEach(btn => {
+      btn.onclick = () => openTableConfigModal(btn.dataset.editTable);
+    });
     $('set-tables-body').querySelectorAll('[data-del-table]').forEach(btn => {
       btn.onclick = async () => {
         const id = btn.dataset.delTable;
@@ -5463,30 +5497,31 @@ import {
       : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีประวัติรายการ</td></tr>';
   }
 
-  $('set-add-table').onclick = () => {
-    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่เพิ่มโต๊ะได้');
-    $('modal-title').textContent = 'เพิ่มโต๊ะลูกค้าใหม่';
+  function openTableConfigModal(editId) {
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่จัดการโต๊ะได้');
+    const existing = editId ? getTables().find(t => t.id === editId) : null;
+    $('modal-title').textContent = existing ? `แก้ไขโต๊ะ ${existing.id}` : 'เพิ่มโต๊ะลูกค้าใหม่';
     const badge = $('modal-status');
     badge.className = 'status-badge free';
     badge.textContent = 'โต๊ะ';
     const nextRegNum = getTables().filter(t => t.type !== 'private').length + 1;
     $('modal-body').innerHTML = `
       <label class="field-label" style="margin-bottom:10px">รหัสโต๊ะ (เช่น T08, PV02)
-        <input type="text" id="tb-new-id" value="T${String(nextRegNum).padStart(2, '0')}" maxlength="12">
+        <input type="text" id="tb-new-id" value="${existing ? html(existing.id) : `T${String(nextRegNum).padStart(2, '0')}`}"${existing ? ' readonly' : ''} maxlength="12">
       </label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
         <label class="field-label" style="margin-bottom:0">ประเภทโต๊ะ
           <select id="tb-new-type">
-            <option value="regular">โต๊ะปกติ</option>
-            <option value="private">ห้อง Private</option>
+            <option value="regular"${!existing || existing.type !== 'private' ? ' selected' : ''}>โต๊ะปกติ</option>
+            <option value="private"${existing?.type === 'private' ? ' selected' : ''}>ห้อง Private</option>
           </select>
         </label>
         <label class="field-label" style="margin-bottom:0">จำนวนที่นั่งรองรับ
-          <input type="number" id="tb-new-max" min="2" max="40" value="12">
+          <input type="number" id="tb-new-max" min="2" max="40" value="${existing ? existing.max : 12}">
         </label>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-green" id="tb-new-save">บันทึกโต๊ะ</button>
+        <button type="button" class="btn-green" id="tb-new-save">${existing ? 'บันทึกการแก้ไข' : 'บันทึกโต๊ะ'}</button>
         <button type="button" class="btn-ghost" id="tb-new-cancel">ยกเลิก</button>
       </div>
     `;
@@ -5495,21 +5530,68 @@ import {
       const type = $('tb-new-type').value === 'private' ? 'private' : 'regular';
       const max = Math.max(2, Math.min(40, Math.round(Number($('tb-new-max').value) || 12)));
       if (!/^[A-Z0-9_-]{2,12}$/.test(id)) return showToast('รหัสโต๊ะใช้ A-Z, 0-9, _ - ยาว 2–12 ตัว');
-      if (getTables().some(t => t.id === id)) return showToast(`มีรหัสโต๊ะ ${id} อยู่แล้ว`);
+      if (!existing && getTables().some(t => t.id === id)) return showToast(`มีรหัสโต๊ะ ${id} อยู่แล้ว`);
       await transact(next => {
-        const cur = getTables().map(({ id, type, max }) => ({ id, type, max }));
-        cur.push({ id, type, max });
+        const cur = getTables().map(t => ({ id: t.id, type: t.type, max: t.max }));
+        if (existing) {
+          const target = cur.find(t => t.id === existing.id);
+          if (target) { target.type = type; target.max = max; }
+          logSettingsAudit(next, 'แก้ไขโต๊ะลูกค้า', `${id} (${type === 'private' ? 'Private' : 'ปกติ'} · ${max} คน)`);
+        } else {
+          cur.push({ id, type, max });
+          logSettingsAudit(next, 'เพิ่มโต๊ะลูกค้า', `${id} (${type === 'private' ? 'Private' : 'ปกติ'} · ${max} คน)`);
+        }
         next.storeSettings = { ...(next.storeSettings || {}), tables: cur };
-        logSettingsAudit(next, 'เพิ่มโต๊ะลูกค้า', `${id} (${type === 'private' ? 'Private' : 'ปกติ'} · ${max} คน)`);
       });
       closeTagModal();
       syncDynamicLabels();
       renderSettings();
-      showToast(`เพิ่มโต๊ะ ${id} แล้ว`);
+      showToast(existing ? `แก้ไขโต๊ะ ${id} แล้ว` : `เพิ่มโต๊ะ ${id} แล้ว`);
     };
     $('tb-new-cancel').onclick = closeTagModal;
     $('tag-modal').hidden = false;
+  }
+
+  $('set-add-table').onclick = () => openTableConfigModal(null);
+  $('set-go-rental-promo').onclick = () => {
+    currentNav = 'rental';
+    renderNav();
+    renderWorkspace();
+    showToast('เปิดหน้าเช่าบอร์ดเกม → กดแท็บ "เกมที่ให้เช่า" → "นโยบายและโปรโมชั่น"');
   };
+  $('settings-export-json').onclick = () => {
+    const raw = localStorage.getItem(STATE_KEY) || JSON.stringify(state);
+    const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `warox-pos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('สำรองข้อมูลเรียบร้อยแล้ว');
+  };
+  $('settings-import-json').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่กู้คืนข้อมูลได้');
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || !parsed.sessions) {
+        throw new Error('ไฟล์สำรองไม่ถูกต้อง');
+      }
+      if (!confirm('กู้คืนข้อมูลจากไฟล์นี้จะเขียนทับข้อมูลปัจจุบันทั้งหมด ยืนยันไหม?')) return;
+      localStorage.setItem(STATE_KEY, JSON.stringify(parsed));
+      state = loadState();
+      syncDynamicLabels();
+      renderWorkspace();
+      showToast('กู้คืนข้อมูลเรียบร้อยแล้ว');
+    } catch (error) {
+      showToast(error.message || 'นำเข้าไฟล์สำรองไม่สำเร็จ');
+    }
+  });
 
   $('set-save-tags').onclick = async () => {
     if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่ปรับจำนวนป้ายได้');
@@ -5654,6 +5736,17 @@ import {
     const now = Date.now();
     $('top-date').textContent = formatThaiDate(new Date(now));
     renderBusinessDay(now);
+    const navBadge = $('nav-checkin-badge');
+    if (navBadge) {
+      const activeList = Object.values(state.sessions || {});
+      const warnCount = activeList.filter(s => effectiveStatus(s, now) === 'warning').length;
+      const outCount = activeList.filter(s => effectiveStatus(s, now) === 'checkout').length;
+      const alertTotal = warnCount + outCount;
+      navBadge.hidden = alertTotal === 0;
+      navBadge.textContent = String(alertTotal);
+      navBadge.classList.toggle('checkout', outCount > 0);
+      navBadge.title = `ใกล้หมดเวลา ${warnCount} · รอชำระ ${outCount}`;
+    }
     if (currentNav === 'dashboard') {
       if (shopDateTime(now).date !== dashboardSalesDate) renderDashboardSales(now);
       document.querySelectorAll('[data-live-sec]').forEach(el => {
