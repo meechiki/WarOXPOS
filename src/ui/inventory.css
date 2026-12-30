@@ -3,6 +3,14 @@
 #inventory-view .kpi-card { text-align: left; padding: 10px 12px; font-family: inherit; }
 #inventory-view button.kpi-card { cursor: pointer; }
 #inventory-view .kpi-card[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.inventory-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
 .inventory-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

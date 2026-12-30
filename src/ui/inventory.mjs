@@ -103,10 +103,20 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   let adjustmentFilter = '';
 
   root.innerHTML = `<div class="kpi-grid" id="inventory-kpis"></div>
-    <div class="inventory-tabs" id="inventory-tabs" role="group" aria-label="เมนูคลังสินค้า">
-      ${Object.entries(tabs).map(([id, label]) => `<button type="button" data-stock-tab="${id}">${label}</button>`).join('')}
+    <div class="inventory-top-bar">
+      <div class="inventory-tabs" id="inventory-tabs" role="group" aria-label="เมนูคลังสินค้า">
+        ${Object.entries(tabs).map(([id, label]) => `<button type="button" data-stock-tab="${id}">${label}</button>`).join('')}
+      </div>
+      ${button('inventory-global-add','+ เพิ่มสินค้า','btn-primary')}
     </div><div class="card inventory-panel" id="inventory-panel"></div>`;
   const panel = $('inventory-panel');
+  $('inventory-global-add').onclick = () => {
+    if (activeTab === 'receiving' && useReceivingProduct) {
+      productForm(undefined, product => useReceivingProduct(product));
+    } else {
+      productForm();
+    }
+  };
 
   function showModal(title, content, wide = true) {
     $('modal-title').textContent = title;
@@ -272,7 +282,6 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
 
   function renderCatalog() {
     panel.innerHTML = `<div class="inventory-actions inventory-catalog-top">
-        ${button('inventory-add','+ เพิ่มสินค้า','btn-primary')}
         <details class="inventory-more-menu">
           <summary class="btn-ghost">เพิ่มเติม ▾</summary>
           <div class="inventory-more-list">
@@ -321,7 +330,6 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       scannedCatalogDialog(product.barcode, product);
     };
     scanUnknown = scannedCatalogDialog;
-    $('inventory-add').onclick = () => productForm();
     $('inventory-categories').onclick = openCategories;
     $('inventory-import').onclick = openImport;
     $('inventory-export').onclick = () => exportCatalog(filteredProducts());
@@ -630,7 +638,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     const reference = newId('REC');
     const sources = new Map(["Makro", "Lotus's", "7-Eleven", ...getState().suppliers.map(entry => entry.name)].map(name =>
       [name.toLowerCase(), name]));
-    panel.innerHTML = `<div class="card-head"><h3>รับสินค้าเข้า</h3>${button('inventory-receiving-new','+ สร้างสินค้าใหม่','btn-primary')}</div><div class="inventory-flow">
+    panel.innerHTML = `<div class="card-head"><h3>รับสินค้าเข้า</h3></div><div class="inventory-flow">
       <form id="inventory-receiving-form" class="inventory-form">
         ${scannerInput('1) สแกนบาร์โค้ด หรือเลือกสินค้าด้านล่าง')}
         <div data-stock-lines></div>
@@ -675,9 +683,6 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         showUnit();
       };
       unit.onchange = showUnit;
-    });
-    $('inventory-receiving-new').onclick = () => productForm(undefined, product => {
-      if (form.isConnected) selectReceivedProduct(freeLine(), product, true);
     });
     function freeLine() {
       const row = list().find(line => !lineValue(line,'productId'));
