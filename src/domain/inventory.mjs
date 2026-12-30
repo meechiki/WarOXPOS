@@ -581,8 +581,10 @@ export function startStockCount(state, input, actor, now) {
   unique(state, state.stockCounts, input.id);
   const selectedLocations = input.location === 'all' ? Object.keys(locations) : [input.location];
   selectedLocations.forEach(requireLocation);
+  const selectedProducts = input.productIds && new Set(input.productIds);
   const products = state.products.filter(product =>
-    (!input.category || product.category === input.category) && (!input.productId || product.id === input.productId));
+    (!input.category || product.category === input.category) && (!input.productId || product.id === input.productId) &&
+    (!selectedProducts || selectedProducts.has(product.id)));
   if (!products.length) throw new Error('ไม่พบสินค้าที่จะตรวจนับ');
   const items = products.flatMap(product => selectedLocations.map(location => ({
     productId: product.id, location, before: product[field[location]], version: product.stockVersions[location]
@@ -626,11 +628,15 @@ export function discardStockCount(state, reference, actor, now) {
 }
 
 export function recordCombinedCount(state, input, actor, now) {
-  checkSnapshots(state, [{ ...input, location: 'front' }]);
-  // Validate before creating the count so a blank or invalid quantity cannot leave a draft.
-  const counted = number(input.counted, 'จำนวนตรวจนับ');
-  const count = startStockCount(state, { id: input.id, location: 'front', productId: input.productId }, actor, now);
-  finishStockCount(state, count.id, [counted], text(input.reason) || 'ตรวจนับยอดรวม', actor, now);
+  const items = input.items ?? [input];
+  const quantities = new Map(items.map(item => [item.productId, number(item.counted, 'จำนวนตรวจนับ')]));
+  if (!items.length || quantities.size !== items.length) throw new Error('กรุณาระบุสินค้าแต่ละรายการเพียงครั้งเดียว');
+  checkSnapshots(state, items.map(item => ({ ...item, location: 'front' })));
+  if (items.some(item => getInventoryProduct(state, item.productId).isArchived)) {
+    throw new Error('มีสินค้าที่ถูกลบออกจากรายการ กรุณาเอาออกก่อนบันทึกยอดตรวจนับ');
+  }
+  const count = startStockCount(state, { id: input.id, location: 'front', productIds: [...quantities.keys()] }, actor, now);
+  finishStockCount(state, count.id, count.items.map(item => quantities.get(item.productId)), text(input.reason) || 'ตรวจนับยอดรวม', actor, now);
   if (count.status === 'pending' && mayApprove(actor)) {
     decideAdjustment(state, count.adjustmentId, true, 'ยืนยันยอดตรวจนับ', actor, now);
   }

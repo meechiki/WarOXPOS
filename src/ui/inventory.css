@@ -175,3 +175,8 @@
 @media (max-width: 700px) {
   .inventory-catalog .inventory-row-actions { display: grid; grid-template-columns: repeat(2, max-content); min-width: 0; }
 }
+.inventory-count-table small { color:var(--muted); }
+.inventory-count-table .inventory-count-changed { color:#854d0e; }
+.inventory-count-table th:nth-child(3) { width:145px; }
+.inventory-count-table td:first-child { min-width:120px; }
+.inventory-count-table td:last-child { white-space:nowrap; }

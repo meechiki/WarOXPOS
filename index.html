@@ -2578,7 +2578,7 @@ import {
   });
   const inventory = createInventoryUI({
     getState: () => state, getRole: currentRole, transact, showToast,
-    closeModal: closeTagModal, roles: ROLES, normalizeBarcode: normalizeInventoryBarcode
+    closeModal: closeTagModal, roles: ROLES, normalizeBarcode: normalizeInventoryBarcode, playBeep
   });
 
   const finance = createFinanceUI({
@@ -4380,18 +4380,20 @@ import {
       showToast('เปิดหน้าลูกค้าเข้า-ออก (F3)');
       return;
     }
-    // Global barcode / QR scanner capture on 03 Sales (even when search box is unfocused)
-    if (currentNav === 'sales' && $('tag-modal').hidden) {
+    // Hardware scanners can also type into the dedicated fields on each screen.
+    if ((currentNav === 'sales' || currentNav === 'stock') && $('tag-modal').hidden) {
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
         const nowTs = Date.now();
-        if (nowTs - scanLastTs > 250) scanBuf = '';
+        if (scanNav !== currentNav || nowTs - scanLastTs > 250) scanBuf = '';
+        scanNav = currentNav;
         scanLastTs = nowTs;
         if (e.key === 'Enter' && scanBuf.trim().length >= 3) {
           e.preventDefault();
           const code = scanBuf.trim();
           scanBuf = '';
-          handleScannedCode(code);
+          if (currentNav === 'stock') inventory.scanBarcode(code);
+          else handleScannedCode(code);
         } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
           scanBuf += keyEventToBarcodeChar(e);
         }
@@ -4437,6 +4439,7 @@ import {
   }
 
   let scanBuf = '';
+  let scanNav = '';
   let scanLastTs = 0;
 
   function playBeep(ok = true) {

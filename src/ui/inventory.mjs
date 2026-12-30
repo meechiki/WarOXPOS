@@ -63,12 +63,16 @@ function evidenceLink(evidence) {
   return evidence ? `<a class="inventory-file" href="${html(evidence.data)}" download="${html(evidence.name)}">${html(evidence.name)}</a>` : '—';
 }
 
-export function createInventoryUI({ getState, getRole, transact, showToast, closeModal, roles, normalizeBarcode }) {
+export function createInventoryUI({ getState, getRole, transact, showToast, closeModal, roles, normalizeBarcode, playBeep }) {
   const $ = id => document.getElementById(id);
   const root = $('inventory-view');
   const body = $('modal-body');
   const actor = role => roles[role]?.name ?? (role === 'migration' ? 'ย้ายข้อมูลเดิม' : role);
   let activeTab = 'catalog';
+  let scanProduct = null;
+  let scanUnknown = null;
+  let countOwner;
+  const countDraft = new Map();
   const filters = { q: '', category: '', status: '', sort: 'name' };
   const ledger = { productId: '', q: '', location: '', type: '', role: '', from: '', to: '', mode: 'movements' };
   let adjustmentFilter = '';
@@ -153,6 +157,8 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   });
 
   function render() {
+    scanProduct = null;
+    scanUnknown = null;
     updateKpis();
     root.querySelectorAll('[data-stock-tab]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.stockTab === activeTab));
@@ -183,6 +189,50 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       '<span class="status-badge free">ปกติ</span>';
   }
 
+  const scannerInput = label => input('inventory-scan',label,'',
+    'type="search" autocomplete="off" spellcheck="false" placeholder="สแกนหรือกรอกเลขบาร์โค้ดแล้วกด Enter"');
+
+  function barcodeProduct(raw) {
+    const { products } = getState();
+    const code = normalizeBarcode(raw, products).toLowerCase();
+    return code && products.find(product => product.barcode?.toLowerCase() === code);
+  }
+
+  function scanBarcode(raw) {
+    if (!scanProduct || !raw.trim()) return;
+    const product = barcodeProduct(raw);
+    if (!product && scanUnknown) {
+      playBeep(false);
+      scanUnknown(normalizeBarcode(raw, getState().products));
+      return;
+    }
+    if (!product || (product.isArchived && activeTab !== 'catalog')) {
+      playBeep(false);
+      showToast(product ? 'สินค้านี้ถูกลบออกจากรายการแล้ว' : 'ไม่พบสินค้าที่ตรงกับบาร์โค้ดนี้');
+      return;
+    }
+    scanProduct(product);
+    playBeep(true);
+  }
+
+  function wireScanner(form, action, { focus = false, unknown = null } = {}) {
+    scanUnknown = unknown;
+    const scanner = field(form, 'inventory-scan');
+    scanProduct = product => {
+      action(product);
+      scanner.value = '';
+      scanner.focus();
+      showToast('สแกนแล้ว · ' + product.name);
+    };
+    scanner.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      scanBarcode(scanner.value);
+      scanner.select();
+    });
+    if (focus) scanner.focus();
+  }
+
   function filteredProducts() {
     const state = getState();
     const query = filters.q.trim().toLowerCase();
@@ -199,7 +249,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     panel.innerHTML = `<div class="inventory-actions">${button('inventory-add','เพิ่มสินค้า','btn-primary')}
       ${button('inventory-categories','จัดการหมวดหมู่')}${button('inventory-import','นำเข้าข้อมูล')}${button('inventory-export','ส่งออก CSV')}</div>
       <div class="inventory-filters">
-        ${input('catalog-query', 'ค้นหาสินค้า', filters.q, 'type="search" autocomplete="off" placeholder="ชื่อสินค้า, SKU หรือบาร์โค้ด"')}
+        ${input('catalog-query', 'ค้นหาหรือสแกนบาร์โค้ด', filters.q, 'type="search" autocomplete="off" placeholder="ชื่อสินค้า, SKU หรือบาร์โค้ด"')}
         ${select('catalog-category','หมวดหมู่',categoryOptions(filters.category,'ทุกหมวดหมู่'))}
         ${select('catalog-status','สถานะ',options({ '': 'ทุกสถานะ', ...statuses }, filters.status))}
         ${select('catalog-sort','เรียงตาม',options({ name: 'ชื่อสินค้า', stock: 'ยอดคงเหลือน้อยก่อน', update: 'แก้ไขล่าสุด' }, filters.sort))}
@@ -217,10 +267,22 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       });
       if (name === 'query') control.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
-        const normalized = normalizeBarcode(control.value, getState().products);
-        if (normalized !== control.value) { control.value = normalized; filters.q = normalized; drawCatalogRows(); }
+        event.preventDefault();
+        if (barcodeProduct(control.value)) scanBarcode(control.value);
+        else control.select();
       });
     }
+    scanProduct = product => {
+      filters.q = product.barcode;
+      filters.category = '';
+      filters.status = product.isArchived ? 'archived' : '';
+      for (const [key,name] of Object.entries(controls)) panel.querySelector(`[name="catalog-${name}"]`).value = filters[key];
+      drawCatalogRows();
+      updateKpis();
+      const search = panel.querySelector('[name="catalog-query"]');
+      search.focus();
+      search.select();
+    };
     $('inventory-add').onclick = () => productForm();
     $('inventory-categories').onclick = openCategories;
     $('inventory-import').onclick = openImport;
@@ -336,50 +398,73 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     if (back) $('inventory-label-back').onclick = back;
   }
 
-  function productForm(productId, onSaved) {
+  function productForm(productId, onSaved, scannedBarcode = '') {
     const original = getState().products.find(product => product.id === productId);
-    const sku = original?.sku ?? (onSaved ? newId('SKU').slice(0, 12).toUpperCase() : '');
-    const form = modalForm(original ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า', `
-      ${input('name','ชื่อสินค้า',original?.name,'type="text" required maxlength="120"')}
-      <div class="inventory-row">${input('sku','SKU',sku,'type="text" required maxlength="48"')}
-        ${select('category','หมวดหมู่',categoryOptions(original?.category))}</div>
-      <div class="inventory-row">${input('barcode','บาร์โค้ด · พิมพ์หรือสแกน',original?.barcode,'type="text" maxlength="48" autocomplete="off"')}
-        ${button('inventory-generate','สร้างรหัสร้าน')}${button('inventory-preview-barcode','ดูตัวอย่าง')}</div>
-      <canvas class="inventory-barcode" id="inventory-barcode-preview" hidden></canvas>
-      <div class="inventory-row">${input('price','ราคาขาย (บาท)',original?.price ?? '0','type="number" required min="0" step="0.01"')}
-        ${input('baseUnit','หน่วยหลัก',original?.baseUnit ?? 'ชิ้น','type="text" required maxlength="24"')}</div>
-      <div class="inventory-row">${input('lowThreshold','จำนวนขั้นต่ำ',original?.lowThreshold ?? '5','type="number" required min="0"')}
-        ${input('expiryAlertDays','แจ้งเตือนก่อนหมดอายุ (วัน)',original?.expiryAlertDays ?? '7','type="number" required min="0"')}</div>
-      ${input('conversions','หน่วยแปลง (คั่นด้วย ;)',original?.conversions.map(unit => unit.unit+'='+unit.factor).join('; '),'type="text" placeholder="ลัง=24; แพ็ก=6"')}
-      ${select('isActive','สถานะการขาย',options({ yes:'เปิดขาย', no:'ปิดขาย' }, original?.isActive === false ? 'no' : 'yes'))}
-      ${original ? `<p class="inventory-note">ทุนเฉลี่ย ${money(original.averageCost)} · เปลี่ยนจากรายการรับเข้า</p>` : ''}`,
-      'บันทึกสินค้า', form => transact(state => {
-          const current = state.products.find(product => product.id === productId);
-          if (original && current?.updatedAt !== original.updatedAt) throw new Error('สินค้าเพิ่งถูกแก้ไข กรุณาเปิดใหม่');
-          return saveProduct(state, {
-            editId: productId, name: value(form,'name'), sku: value(form,'sku'), category: value(form,'category'),
-            barcode: value(form,'barcode'), price: value(form,'price'), baseUnit: value(form,'baseUnit'),
-            lowThreshold: value(form,'lowThreshold'), expiryAlertDays: value(form,'expiryAlertDays'),
-            conversions: parseConversions(value(form,'conversions')), isActive: value(form,'isActive') === 'yes',
-            image: current?.image
-          }, getRole(), Date.now());
-        }), product => {
-          if (onSaved) onSaved(product);
-          else render();
-          showToast('บันทึกสินค้า ' + product.name + ' แล้ว');
-        });
-    if (onSaved) field(form, 'name').focus();
+    const compact = Boolean(onSaved);
+    const sku = original?.sku ?? (compact ? newId('SKU').slice(0, 12).toUpperCase() : '');
+    const barcodeField = `<div class="inventory-row">${input('barcode','บาร์โค้ด · พิมพ์หรือสแกน',original?.barcode ?? scannedBarcode,
+      'type="text" maxlength="48" autocomplete="off" spellcheck="false"')}
+      ${button('inventory-generate','สร้างรหัสร้าน')}${compact?'':button('inventory-preview-barcode','ดูตัวอย่าง')}</div>
+      <canvas class="inventory-barcode" id="inventory-barcode-preview" hidden></canvas>`;
+    const nameField = input('name','ชื่อสินค้า',original?.name,'type="text" required maxlength="120"');
+    const category = select('category','หมวดหมู่',categoryOptions(original?.category));
+    const price = input('price','ราคาขาย (บาท)',original?.price ?? (compact ? '' : '0'),'type="number" required min="0" step="0.01"');
+    const unit = input('baseUnit','หน่วยหลัก',original?.baseUnit ?? 'ชิ้น','type="text" required maxlength="24"');
+    const threshold = input('lowThreshold','จำนวนขั้นต่ำ',original?.lowThreshold ?? '5','type="number" required min="0"');
+    const expiry = input('expiryAlertDays','แจ้งเตือนก่อนหมดอายุ (วัน)',original?.expiryAlertDays ?? '7','type="number" required min="0"');
+    const active = select('isActive','สถานะการขาย',options({ yes:'เปิดขาย', no:'ปิดขาย' }, original?.isActive === false ? 'no' : 'yes'));
+    const conversions = input('conversions','หน่วยแปลง',original?.conversions.map(unit => unit.unit+'='+unit.factor).join('; '),
+      'type="text" placeholder="ลัง=24; แพ็ก=6"');
+    const skuField = input('sku','SKU',sku,'type="text" required maxlength="48"');
+    const fields = compact ? `${barcodeField}${nameField}<div class="inventory-row">${category}${price}</div>
+      <details class="inventory-optional"><summary>รายละเอียดเพิ่มเติม</summary>${skuField}<div class="inventory-row">${unit}${threshold}</div>
+      <div class="inventory-row">${expiry}${active}</div>${conversions}</details>` :
+      `${nameField}<div class="inventory-row">${skuField}${category}</div>${barcodeField}<div class="inventory-row">${price}${unit}</div>
+      <div class="inventory-row">${threshold}${expiry}</div>${conversions}${active}
+      ${original ? `<p class="inventory-note">ทุนเฉลี่ย ${money(original.averageCost)} · เปลี่ยนจากรายการรับเข้า</p>` : ''}`;
+    const form = modalForm(original ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า', fields,
+      compact ? 'บันทึกและเลือกสินค้า' : 'บันทึกสินค้า', form => transact(state => {
+        const current = state.products.find(product => product.id === productId);
+        if (original && current?.updatedAt !== original.updatedAt) throw new Error('สินค้าเพิ่งถูกแก้ไข กรุณาเปิดใหม่');
+        return saveProduct(state, {
+          editId: productId, name: value(form,'name'), sku: value(form,'sku'), category: value(form,'category'),
+          barcode: normalizeBarcode(value(form,'barcode'), state.products), price: value(form,'price'), baseUnit: value(form,'baseUnit'),
+          lowThreshold: value(form,'lowThreshold'), expiryAlertDays: value(form,'expiryAlertDays'),
+          conversions: parseConversions(value(form,'conversions')), isActive: value(form,'isActive') === 'yes',
+          image: current?.image
+        }, getRole(), Date.now());
+      }), product => {
+        if (onSaved) onSaved(product);
+        else render();
+        showToast('บันทึกสินค้า ' + product.name + ' แล้ว');
+      });
     const barcode = field(form,'barcode');
-    $('inventory-generate').onclick = () => { barcode.value = makeBarcode(getState()); $('inventory-preview-barcode').click(); };
-    $('inventory-preview-barcode').onclick = () => {
-      try { drawBarcode($('inventory-barcode-preview'), barcode.value.trim()); $('inventory-barcode-preview').hidden = false; }
-      catch (error) { showToast(error.message); }
+    const preview = () => {
+      try {
+        drawBarcode($('inventory-barcode-preview'), barcode.value.trim());
+        $('inventory-barcode-preview').hidden = false;
+      } catch (error) { showToast(error.message); }
     };
+    if (compact) field(form, scannedBarcode ? 'name' : 'barcode').focus();
+    $('inventory-generate').onclick = () => {
+      barcode.value = makeBarcode(getState());
+      if (compact) field(form,'name').focus();
+      else preview();
+    };
+    const previewButton = $('inventory-preview-barcode');
+    if (previewButton) previewButton.onclick = preview;
     barcode.onkeydown = event => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       barcode.value = normalizeBarcode(barcode.value, getState().products);
-      $('inventory-preview-barcode').click();
+      if (compact) {
+        const existing = barcodeProduct(barcode.value);
+        if (existing && !existing.isArchived) {
+          closeModal();
+          onSaved(existing);
+          showToast('เลือกสินค้าเดิม · ' + existing.name);
+        } else field(form,'name').focus();
+      } else preview();
     };
   }
 
@@ -441,6 +526,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
           ${input('source','ซื้อจากร้านไหน','','type="text" list="receiving-sources" maxlength="100" placeholder="เช่น Makro หรือ Lotus’s" required')}
           <datalist id="receiving-sources">${[...sources.values()].map(name => option(name, name)).join('')}</datalist>
         </div>
+        ${scannerInput('สแกนบาร์โค้ดสินค้าที่รับ')}
         <div data-stock-lines></div>
         <div class="inventory-actions"><button type="button" class="btn-ghost" data-add-line>+ เพิ่มรายการรับ</button></div>
         <details class="inventory-optional"><summary>การชำระเงิน (ถ้ามี)</summary>
@@ -481,18 +567,45 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         showUnit();
       };
       unit.onchange = showUnit;
-      line.querySelector('[data-create-receiving-product]').onclick = () => {
-        productForm(undefined, product => {
-          refresh();
-          if (!line.isConnected) return;
-          for (const control of form.querySelectorAll('[name=productId]')) {
-            const selected = control === productControl ? product.id : control.value;
-            control.innerHTML = productOptions(selected);
-          }
-          productControl.onchange();
-          line.querySelector('[name=quantity]').focus();
-        });
-      };
+      line.querySelector('[data-create-receiving-product]').onclick = () => productForm(undefined, product => {
+        if (line.isConnected) selectReceivedProduct(line, product, true);
+      });
+    });
+    function freeLine() {
+      const row = list().find(line => !lineValue(line,'productId'));
+      if (row) return row;
+      form.querySelector('[data-add-line]').click();
+      return list().at(-1);
+    }
+    function selectReceivedProduct(line, product, focusQuantity = false) {
+      const productControl = line.querySelector('[name=productId]');
+      if (![...productControl.options].some(item => item.value === product.id)) {
+        for (const control of form.querySelectorAll('[name=productId]')) {
+          control.innerHTML = productOptions(control === productControl ? product.id : control.value);
+        }
+      }
+      productControl.value = product.id;
+      productControl.onchange();
+      const quantity = line.querySelector('[name=quantity]');
+      if (focusQuantity) {
+        quantity.focus();
+        quantity.select();
+      }
+    }
+    wireScanner(form, product => {
+      const matching = list().find(line => lineValue(line,'productId') === product.id && lineValue(line,'unit') === product.baseUnit);
+      if (matching) {
+        const quantity = matching.querySelector('[name=quantity]');
+        quantity.value = Math.max(0, Number(quantity.value) || 0) + 1;
+      } else selectReceivedProduct(freeLine(), product);
+    }, {
+      focus: true,
+      unknown: barcode => productForm(undefined, product => {
+        if (!form.isConnected) return;
+        const matching = list().find(line => lineValue(line,'productId') === product.id);
+        if (matching) matching.querySelector('[name=quantity]').focus();
+        else selectReceivedProduct(freeLine(), product, true);
+      }, barcode)
     });
     guardForm(form, form => transact(state => {
       const actor = getRole();
@@ -527,17 +640,23 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       <div class="modal-actions">${closeButton}</div>`);
   }
 
-  function renderCounts(productId) {
+  function renderCounts() {
+    if (countOwner !== getRole()) {
+      countDraft.clear();
+      countOwner = getRole();
+    }
     const listed = adjustmentFilter || 'pending';
     panel.innerHTML = `<div class="card-head"><h3>ตรวจนับสต็อก</h3></div>
       <div class="inventory-flow">
-        <p class="inventory-note">นับสินค้าหน้าร้านและหลังร้านรวมกัน แล้วกรอกยอดที่นับได้จริงทีละสินค้า</p>
         <form class="inventory-form" id="inventory-count-form">
           <div class="inventory-row">
-            ${select('productId','สินค้า',productOptions(productId))}
-            ${input('counted','ยอดที่นับได้จริง','','type="number" min="0" step="1" required')}
+            ${scannerInput('สแกนบาร์โค้ดสินค้า')}
+            ${select('productId','หรือเลือกสินค้า',productOptions())}
           </div>
-          <p class="inventory-note" id="inventory-count-balance" aria-live="polite" hidden></p>
+          <div class="inventory-count-table" tabindex="0" aria-label="รายการสินค้าที่ตรวจนับ">
+            <table><thead><tr><th scope="col">สินค้า / บาร์โค้ด</th><th scope="col">ยอดในระบบ</th>
+              <th scope="col">ยอดนับจริง</th><th scope="col">จัดการ</th></tr></thead><tbody data-count-rows></tbody></table>
+          </div>
           ${formError}
           <div>${submit('บันทึกยอดตรวจนับ')}</div>
         </form>
@@ -552,39 +671,81 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         </details>
       </div>`;
     const form = $('inventory-count-form');
+    const rows = form.querySelector('[data-count-rows]');
     const productControl = field(form, 'productId');
-    productControl.required = true;
-    const counted = field(form, 'counted');
-    const balance = $('inventory-count-balance');
-    let snapshot;
-    const refreshBalance = () => {
-      balance.hidden = !snapshot;
-      if (!snapshot) return;
-      const entered = counted.value === '' ? '' : ` · ยอดที่จะบันทึก ${amount(counted.value)} ${snapshot.unit}`;
-      balance.textContent = `ยอดในระบบ ${amount(snapshot.before)} ${snapshot.unit}${entered}`;
+    const productFor = id => getState().products.find(product => product.id === id);
+    const snapshot = product => ({
+      productId:product.id, name:product.name, barcode:product.barcode, before:product.stock,
+      version:product.stockVersions.front, unit:product.baseUnit, counted:''
+    });
+    function drawRows() {
+      rows.innerHTML = [...countDraft.values()].map(item => {
+        const product = productFor(item.productId);
+        const stale = product && (product.stockVersions.front !== item.version || product.stock !== item.before);
+        return `<tr data-count-id="${html(item.productId)}">
+          <td><strong>${html(item.name)}</strong><br><small>${html(item.barcode || '—')}</small></td>
+          <td>${amount(item.before)} ${html(item.unit)}${stale ? '<br><small class="inventory-count-changed">ยอดในระบบเปลี่ยน</small>' : ''}</td>
+          <td><input name="counted" type="number" min="0" max="1000000000" step="1" inputmode="numeric" required data-count-value
+            aria-label="ยอดนับจริง ${html(item.name)}" value="${html(item.counted)}"></td>
+          <td>${stale ? '<button type="button" class="row-btn" data-reload-count>ใช้ยอดล่าสุด</button> ' : ''}
+            <button type="button" class="row-btn" aria-label="เอา ${html(item.name)} ออกจากรายการ" data-remove-count>เอาออก</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="4">สแกนบาร์โค้ดหรือเลือกสินค้าเพื่อเพิ่มรายการตรวจนับ</td></tr>';
+      form.querySelector('[type=submit]').disabled = !countDraft.size;
+    }
+    function addProduct(product) {
+      if (!countDraft.has(product.id)) {
+        countDraft.set(product.id, snapshot(product));
+        drawRows();
+      }
+      return [...rows.children].find(row => row.dataset.countId === product.id);
+    }
+    wireScanner(form, product => {
+      const row = addProduct(product);
+      row?.scrollIntoView({ block:'nearest' });
+    }, { focus: true });
+    productControl.onchange = () => {
+      const product = productFor(productControl.value);
+      if (product) addProduct(product)?.querySelector('[data-count-value]').focus();
+      productControl.value = '';
     };
-    const selectProduct = () => {
-      const product = getState().products.find(entry => entry.id === productControl.value);
-      snapshot = product && { before: product.stock, version: product.stockVersions.front, unit: product.baseUnit };
-      counted.value = '';
-      refreshBalance();
-    };
-    productControl.onchange = selectProduct;
-    counted.oninput = refreshBalance;
-    selectProduct();
-    guardForm(form, async form => {
-      const input = { ...snapshot, id: newId('CNT'), productId: productControl.value, counted: value(form,'counted') };
+    rows.addEventListener('input', event => {
+      if (event.target.matches('[data-count-value]')) {
+        countDraft.get(event.target.closest('tr').dataset.countId).counted = event.target.value;
+      }
+    });
+    rows.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.matches('[data-count-value]')) {
+        event.preventDefault();
+        const next = event.target.closest('tr').nextElementSibling?.querySelector('[data-count-value]');
+        (next || field(form,'inventory-scan')).focus();
+      }
+    });
+    rows.addEventListener('click', event => {
+      const button = event.target.closest('[data-remove-count],[data-reload-count]');
+      if (!button) return;
+      const id = button.closest('tr').dataset.countId;
+      if (button.hasAttribute('data-reload-count')) {
+        const product = productFor(id);
+        if (product) countDraft.set(id, snapshot(product));
+      } else countDraft.delete(id);
+      drawRows();
+    });
+    drawRows();
+    guardForm(form, async () => {
+      const input = { id: newId('CNT'), items: [...countDraft.values()].map(item => ({ ...item })) };
       try {
         return await transact(state => recordCombinedCount(state, input, getRole(), Date.now()));
       } catch (error) {
-        const latest = getState().products.find(entry => entry.id === input.productId);
-        if (latest && latest.stockVersions.front !== input.version) selectProduct();
+        drawRows();
         throw error;
       }
     }, result => {
+      countDraft.clear();
       updateKpis();
-      selectProduct();
+      drawRows();
       drawAdjustments();
+      field(form,'inventory-scan').focus();
       showToast(result.status === 'pending' ? 'บันทึกยอดตรวจนับแล้ว · รออนุมัติก่อนอัปเดตสต็อก' : 'บันทึกยอดตรวจนับแล้ว');
     });
     $('inventory-adjust').onclick = () => adjustmentForm();
@@ -911,5 +1072,5 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
     if (activeTab === 'history' && $('inventory-history-data')) drawHistory();
     if (activeTab === 'count' && $('inventory-adjustments')) drawAdjustments();
   }
-  return { render, refresh, jump };
+  return { render, refresh, jump, scanBarcode };
 }

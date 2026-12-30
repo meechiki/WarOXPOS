@@ -310,3 +310,28 @@ test('archive and restore preserve the product, barcode, movements and sale hist
   setProductArchived(state, item.id, false, 'manager', now);
   assert.equal(isSellable(state, item), true);
 });
+
+test('batch stock counts validate all scanned rows and apply the approval threshold to the whole count', () => {
+  const state = createState();
+  const second = saveProduct(state, { name:'ชา', sku:'TEA', barcode:'0020', category:'drink',
+    price:15, baseUnit:'ชิ้น', lowThreshold:0, expiryAlertDays:7 }, 'owner', now);
+  receiveCombinedStock(state, { id:'ITEMS', receivedDate:date, source:'ร้านทดสอบ', items:[
+    { productId:'water', quantity:3, unit:products(state).baseUnit, factor:1, packageCost:10 },
+    { productId:second.id, quantity:2, unit:second.baseUnit, factor:1, packageCost:10 }
+  ] }, 'owner', now);
+  setAdjustmentThreshold(state, 15, 'owner', now);
+  const row = (product, counted) => ({ productId:product.id, before:product.stock,
+    version:product.stockVersions.front, counted });
+  const items = [row(second,3), row(products(state),4)];
+  assert.throws(() => recordCombinedCount(state,{id:'BAD-DUP',items:[items[0],items[0]]},'staff',now),/เพียงครั้งเดียว/);
+  assert.throws(() => recordCombinedCount(state,{id:'BAD-STALE',items:[items[0],{...items[1],version:-1}]},'staff',now),/มียอดเคลื่อนไหว/);
+  assert.throws(() => recordCombinedCount(state,{id:'BAD-BLANK',items:[items[0],{...items[1],counted:''}]},'staff',now),/จำนวนตรวจนับ/);
+  assert.equal(state.stockCounts.length,0);
+  const count = recordCombinedCount(state,{id:'COUNT-BATCH',items},'staff',now);
+  assert.equal(count.status,'pending');
+  assert.equal(count.items.length,2);
+  assert.deepEqual([second.stock, products(state).stock],[2,3]);
+  decideAdjustment(state,count.adjustmentId,true,'','manager',now);
+  assert.equal(count.status,'completed');
+  assert.deepEqual([second.stock, products(state).stock],[3,4]);
+});

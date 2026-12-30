@@ -36,13 +36,13 @@ Pending: real stock/barcodes, approval thresholds, K SHOP API access, production
 Open **สต็อกสินค้า** for the catalog, receiving, counting, and history. Front and reserve balances are combined into one balance, with the change recorded in inventory history. Historical receipts and lot expiry dates are preserved.
 
 - Enter a barcode in Sales to see the product and its category, then press Enter or select the product to add it to the bill. Product cards show category labels. In the catalog each row has direct actions for edit, archive/restore, product history, and barcode labels. Archived products keep their stock and history. Find them using the **ลบออกจากรายการ** status filter.
-- To receive goods, enter the delivery date, store, product and quantity. Receiving unit conversions, purchase cost, and expiry are optional per line. Leaving purchase cost blank preserves the existing weighted average and leaves the actual receiving cost blank.
+- To receive goods, enter the delivery date and store, then scan or select the products and confirm quantities. An unknown barcode opens the short product form with the code filled in. Repeated scans of an existing product add units to the receipt draft. Receiving unit, purchase cost, and expiry are optional per line.
 - Sales use the combined balance and post inventory movements after payment. Selling more than the recorded quantity requires staff confirmation. Existing expiry restrictions are still applied to known lots. Staff verify the actual item at checkout.
-- To count stock, select a product and enter the total physically counted across the shop and back room. A later stock movement requires a fresh count. Managers and administrators can confirm directly. Staff counts follow the existing adjustment approval threshold, which can be configured by Owner or IT Administrator under the count tab. Optional adjustments and approvals are in the same tab.
+- To count stock, scan or select products and enter the total physically counted across the shop and back room in each row. Save the rows as one count. A later stock movement requires reviewing the affected item. Managers and administrators can confirm directly. Staff counts follow the adjustment approval threshold set by the Owner or IT Administrator.
 - Use synthetic data. Records stay in the current browser profile. The prototype uses browser storage and Web Locks.
 
 - Catalog import accepts CSV or the first worksheet of XLSX, including files exported from Google Sheets. Required headers are `sku`, `name`, `category`, `price`, and `baseUnit`. A category must already exist. Optional headers include `id`, `barcode`, `averageCost`, `stock`, `reserveStock`, `conversions`, `lowThreshold`, `expiryAlertDays`, and `isActive`. Enter base quantities as whole numbers and conversions as `ลัง=24; แพ็ก=6`. Opening movements are created for accepted positive quantities. Existing products and duplicate IDs, SKUs, or barcodes are not overwritten.
-- The catalog and movement tables export filtered records as CSV. Internal barcodes are printable as Code 128 labels. Use a scanner configured for Code 128 to scan those labels.
+- The catalog and movement tables export filtered records as CSV. Scanning in Sales and Inventory uses a keyboard-mode barcode scanner with Enter after the code. Internal printable labels use Code 128.
 
 ## Finance demo
 
