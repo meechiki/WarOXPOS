@@ -9,7 +9,8 @@ import { initializeFinance, financeBalances, financeSummary, recordOpening, reco
 
 const date='2026-12-29';
 const now=Date.parse('2026-12-29T10:00:00+07:00');
-const afterMidnight=Date.parse('2026-12-30T00:15:00+07:00');
+const afterMidnight=Date.parse('2026-12-30T05:15:00+07:00');
+const pokerLate=Date.parse('2026-12-30T03:30:00+07:00');
 const nextOpening=Date.parse('2026-12-30T08:00:00+07:00');
 const cash=(a,b)=>({'cash-a':a,'cash-b':b});
 const bank=(a,b)=>({'bank-a':a,'bank-b':b});
@@ -42,6 +43,8 @@ test('strict opening locks selling, accepts zero, rejects double open and preser
   confirmOpening(state,id,{},'staff',openingTime);
   const refreshed=initializeCashClosing(JSON.parse(JSON.stringify(state)));
   assert.equal(requireOpenBusinessDay(refreshed,now).id,id);
+  assert.equal(requireOpenBusinessDay(refreshed,pokerLate).date,date);
+  assert.equal(businessDayStatus(refreshed,pokerLate).overdue,false);
   assert.equal(businessDayStatus(refreshed,afterMidnight).overdue,true);
   assert.throws(()=>requireOpenBusinessDay(refreshed,afterMidnight),/รอบวันก่อน/);
   assert.equal(requireOpenBusinessDay(refreshed,afterMidnight,{settle:true}).date,date);

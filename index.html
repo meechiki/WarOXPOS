@@ -2320,7 +2320,9 @@ import {
   const PROMOS = {
     general: { label: 'บุคคลทั่วไป / นศ. (฿50/ชม. · เกินเวลา 10 นาที)', grace: 10, cap: 200 },
     student: { label: 'นักเรียน (฿50/ชม. · เกินเวลา 15 นาที)', grace: 15, cap: 200 },
-    student_promo: { label: 'โปรนักเรียน ฿100 / 5 ชม. (ก่อน 10:00 นับถึง 15:00 น.)', grace: 15, cap: 200, isStudentPromo: true }
+    student_promo: { label: 'โปรนักเรียน ฿100 / 5 ชม. (ก่อน 10:00 นับถึง 15:00 น.)', grace: 15, cap: 200, isStudentPromo: true },
+    poker_late: { label: 'โปร Poker รอบดึก (19:00–04:00 · ฿100–250)', grace: 10, cap: 250, isPokerLate: true },
+    poker_guest: { label: 'ผู้ติดตาม Poker (ฟรี · นั่งรอเล่น)', grace: 0, cap: 0, isFree: true }
   };
 
   const NAV_ITEMS = [
@@ -2505,7 +2507,32 @@ import {
     const promo = PROMOS[session.promo] || PROMOS.general;
     const elapsedMs = Math.max(0, now - session.startedAt);
     const mins = Math.floor(elapsedMs / 60000);
-    if (session.passUsageId) return { fee: 0, mins, elapsedMs, nearAlert: false };
+    if (session.passUsageId || promo.isFree) return { fee: 0, mins, elapsedMs, nearAlert: false };
+
+    if (promo.isPokerLate) {
+      // Late-night Poker tiers measured from 19:00 of the shift date:
+      // <= 01:00 (grace 10m): 100 | <= 02:00: 150 | <= 03:00: 200 | <= 04:00+: 250
+      const startBkk = new Date(session.startedAt + 7 * 3600000);
+      const shiftStartUtc = new Date(startBkk.getTime());
+      if (startBkk.getUTCHours() < 5) shiftStartUtc.setUTCDate(shiftStartUtc.getUTCDate() - 1);
+      shiftStartUtc.setUTCHours(19, 0, 0, 0);
+      const baseMs = shiftStartUtc.getTime() - 7 * 3600000;
+      const graceMs = (promo.grace || 10) * 60000;
+      const end1 = baseMs + 6 * 3600000; // 01:00
+      const end2 = baseMs + 7 * 3600000; // 02:00
+      const end3 = baseMs + 8 * 3600000; // 03:00
+      const end4 = baseMs + 9 * 3600000; // 04:00
+      let fee = 100;
+      if (now > end3 + graceMs) fee = 250;
+      else if (now > end2 + graceMs) fee = 200;
+      else if (now > end1 + graceMs) fee = 150;
+      const boundaries = [end1, end2, end3, end4];
+      const nearAlert = fee < 250 && boundaries.some(t =>
+        (now >= t - 5 * 60000 && now < t) ||
+        (now >= t + graceMs - 5 * 60000 && now <= t + graceMs)
+      );
+      return { fee, mins, elapsedMs, nearAlert };
+    }
 
     if (promo.isStudentPromo) {
       const startDate = new Date(session.startedAt);

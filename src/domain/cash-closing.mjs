@@ -5,7 +5,9 @@ import { shopDateTime } from './membership.mjs';
 
 export const cashBoxes = Object.keys(accounts).filter(id => accounts[id].method === 'cash');
 export const bankAccounts = Object.keys(accounts).filter(id => accounts[id].method === 'transfer');
-export const businessDate = now => shopDateTime(now).date;
+// Business day rolls over at 05:00 Asia/Bangkok so late-night Poker (until 04:00) stays in the same shift.
+export const BUSINESS_CUTOFF_HOURS = 5;
+export const businessDate = now => shopDateTime(now - BUSINESS_CUTOFF_HOURS * 3600000).date;
 export const businessHours = state => ({
   opening: state.storeSettings?.openingTime ?? '08:00',
   closing: state.storeSettings?.closingTime ?? '24:00'
