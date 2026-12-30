@@ -5082,9 +5082,12 @@ import {
       const key = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
       byDay.set(key, (byDay.get(key) || 0) + amt);
 
+      if (s.category === 'Membership / Save Pass') continue;
       for (const it of (s.items || [])) {
+        if (it.kind && it.kind !== 'product') continue;
         const p = getProduct(it.id);
         const name = it.name || (p ? p.name : it.id) || 'รายการ';
+        if (!p && /ป้าย\s*\d+|ค่าเล่น|เช่า|Save Pass/i.test(name)) continue;
         const qty = Number(it.qty) || 1;
         const lineAmt = Number(it.lineTotal ?? ((p ? p.price : Number(it.price) || 0) * qty)) || 0;
         const prev = itemTotals.get(name) || { qty: 0, total: 0 };
