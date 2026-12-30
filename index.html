@@ -1854,6 +1854,68 @@ td {
 .settings-panel button { align-self: flex-start; }
 .reset-warning + .reset-warning { margin-top: 8px; }
 
+/* ===================== 11 REPORTS & 12 SETTINGS ===================== */
+.rep-toolbar {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 16px; flex-shrink:0;
+}
+.rep-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.rep-filters select { width:auto; margin-top:0; padding:8px 12px; font-size:13.5px; }
+.rep-grid {
+  display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:12px; flex:1; min-height:0;
+}
+.rep-bars {
+  display:flex; align-items:flex-end; gap:10px; height:190px; padding:16px 6px 6px;
+  border-bottom:1px solid var(--border); overflow-x:auto;
+}
+.rep-bar-col {
+  flex:1; min-width:44px; height:100%; display:flex; flex-direction:column;
+  justify-content:flex-end; align-items:center; gap:6px;
+}
+.rep-bar-val { font-size:11px; font-weight:700; color:#334155; white-space:nowrap; }
+.rep-bar {
+  width:100%; max-width:46px; min-height:6px; background:var(--blue); border-radius:6px 6px 0 0;
+  transition:height 0.2s ease;
+}
+.rep-bar-lbl { font-size:11.5px; color:var(--muted); white-space:nowrap; }
+.rep-pay-row {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px;
+}
+.rep-pay-box {
+  background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:10px 12px;
+}
+.rep-pay-box span { display:block; font-size:12px; color:var(--muted); }
+.rep-pay-box strong { display:block; font-size:16px; color:var(--text); margin-top:2px; }
+.rep-alerts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.set-tabs {
+  display:inline-flex; flex-wrap:wrap; gap:6px; background:var(--surface); border:1px solid var(--border);
+  border-radius:12px; padding:5px; align-self:flex-start; flex-shrink:0;
+}
+.set-tab {
+  border:0; background:transparent; color:#475569; border-radius:8px; padding:8px 14px;
+  font-size:13.5px; font-weight:700; font-family:inherit; cursor:pointer;
+}
+.set-tab:hover { background:#f1f5f9; color:var(--text); }
+.set-tab.active { background:var(--blue); color:#ffffff; }
+.set-grid {
+  display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:12px; flex:1; min-height:0;
+}
+.set-role-badge {
+  display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:700;
+  background:var(--blue-soft); color:var(--blue-dark);
+}
+.set-role-badge.staff { background:#f1f5f9; color:#334155; }
+.set-role-badge.manager { background:var(--yellow-soft); color:var(--yellow-text); }
+.set-perm-row {
+  display:flex; justify-content:space-between; align-items:center; padding:8px 0;
+  border-bottom:1px solid #f1f5f9; font-size:13.5px;
+}
+.set-perm-ok { color:var(--green-dark); font-weight:700; font-size:12.5px; }
+.set-perm-no { color:var(--red-text); font-weight:700; font-size:12.5px; }
+.set-perm-req { color:#b45309; font-weight:700; font-size:12.5px; }
+@media (max-width: 960px) {
+  .rep-grid, .set-grid { grid-template-columns:1fr; overflow-y:auto; }
+}
 </style>
   <link rel="stylesheet" href="./src/ui/membership.css">
   <link rel="stylesheet" href="./src/ui/inventory.css">
@@ -2231,8 +2293,125 @@ td {
       <div id="finance-view" class="view" hidden></div>
       <div id="closing-view" class="view" hidden></div>
 
+      <div id="reports-view" class="view" hidden>
+        <div class="rep-toolbar">
+          <div class="rep-filters">
+            <select id="rep-range" aria-label="ช่วงเวลา">
+              <option value="today">วันนี้</option>
+              <option value="7d" selected>ย้อนหลัง 7 วัน</option>
+              <option value="30d">ย้อนหลัง 30 วัน</option>
+              <option value="all">ทั้งหมด</option>
+            </select>
+            <select id="rep-acct" aria-label="หมวดบัญชี">
+              <option value="all">ทุกหมวด</option>
+              <option value="boardgame">บอร์ดเกม / การ์ด / เช่า</option>
+              <option value="food">ขนม / เครื่องดื่ม</option>
+            </select>
+          </div>
+          <button type="button" class="btn-primary" id="rep-export-csv">Export CSV / Excel</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card"><span>ยอดขายรวม</span><strong id="rep-total">฿0</strong><small id="rep-total-sub">ช่วงเวลาที่เลือก</small></div>
+          <div class="kpi-card"><span>ค่าเล่น / การ์ด / เช่า</span><strong id="rep-bg">฿0</strong><small>บัญชีที่ 1 (บอร์ดเกม)</small></div>
+          <div class="kpi-card"><span>ขนม / เครื่องดื่ม</span><strong id="rep-food">฿0</strong><small>บัญชีที่ 2 (สินค้า)</small></div>
+          <div class="kpi-card"><span>จำนวนบิลขาย</span><strong id="rep-count">0 บิล</strong><small id="rep-avg">เฉลี่ย ฿0 / บิล</small></div>
+        </div>
+        <div class="rep-grid">
+          <div class="card">
+            <div class="card-head"><h3>แนวโน้มยอดขายรายวัน</h3></div>
+            <div class="rep-bars" id="rep-bars"></div>
+            <div class="rep-pay-row">
+              <div class="rep-pay-box"><span>เงินสด</span><strong id="rep-cash">฿0</strong></div>
+              <div class="rep-pay-box"><span>เงินโอน</span><strong id="rep-transfer">฿0</strong></div>
+              <div class="rep-pay-box"><span>ชำระแบบผสม</span><strong id="rep-mixed">฿0</strong></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>สินค้าขายดี</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>สินค้า</th><th style="text-align:right">จำนวน</th><th style="text-align:right">ยอดขาย</th></tr></thead>
+                <tbody id="rep-top-items"></tbody>
+              </table>
+            </div>
+            <div class="rep-alerts">
+              <div class="rep-pay-box"><span>รายการรออนุมัติ</span><strong id="rep-pending">0 รายการ</strong></div>
+              <div class="rep-pay-box"><span>สินค้าใกล้หมด / หมด</span><strong id="rep-low-stock">0 รายการ</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div id="settings-view" class="view" hidden>
-        <section class="card settings-panel">
+        <div class="set-tabs" role="tablist">
+          <button type="button" class="set-tab active" data-set-tab="staff">พนักงาน & สิทธิ์</button>
+          <button type="button" class="set-tab" data-set-tab="promos">โปรโมชั่น</button>
+          <button type="button" class="set-tab" data-set-tab="audit">ประวัติ (Audit Log)</button>
+          <button type="button" class="set-tab" data-set-tab="system">ข้อมูลระบบ</button>
+        </div>
+
+        <div id="set-panel-staff" class="set-grid">
+          <section class="card">
+            <div class="card-head"><h3>บัญชีพนักงาน</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Username</th><th>ชื่อแสดง</th><th>ตำแหน่ง</th><th>สถานะ</th></tr></thead>
+                <tbody id="set-users-body"></tbody>
+              </table>
+            </div>
+            <div class="checkout-banner" style="margin-top:10px">
+              <span>ไม่แสดงรหัสผ่าน/PIN เพื่อความปลอดภัย · เปลี่ยนสิทธิ์จริงเมื่อเชื่อมต่อ Firebase</span>
+            </div>
+          </section>
+          <section class="card" style="overflow-y:auto">
+            <div class="card-head"><h3>สิทธิ์ตามตำแหน่ง & เวลาร้าน</h3></div>
+            <div>
+              <div class="set-perm-row"><span>ขายสินค้า / รับชำระ</span><span class="set-perm-ok">ทุกตำแหน่ง</span></div>
+              <div class="set-perm-row"><span>โต๊ะและลูกค้า / เช่าบอร์ดเกม</span><span class="set-perm-ok">ทุกตำแหน่ง</span></div>
+              <div class="set-perm-row"><span>เปิด-ปิดยอดเงินสด</span><span class="set-perm-ok">ทุกตำแหน่ง</span></div>
+              <div class="set-perm-row"><span>ยกเลิกบิล / คืนเงิน (ก่อนส่งมอบ)</span><span class="set-perm-req">ขออนุมัติ</span></div>
+              <div class="set-perm-row"><span>ตั้งค่าเช่า / จัดการเกม / รีเซ็ต</span><span class="set-perm-no">Owner / IT Admin</span></div>
+              <div class="set-perm-row"><span>เวลาตัดวันทำการ (รองรับ Poker ดึก)</span><strong>05:00 น.</strong></div>
+            </div>
+            <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px">
+              <strong style="display:block;font-size:14px;margin-bottom:8px">เวลาเปิด–ปิดร้าน</strong>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <label class="field-label" style="margin:0">เวลาเปิด
+                  <input type="text" id="set-open-time" value="08:00" placeholder="08:00">
+                </label>
+                <label class="field-label" style="margin:0">เวลาปิด
+                  <input type="text" id="set-close-time" value="24:00" placeholder="24:00">
+                </label>
+              </div>
+              <button type="button" class="btn-primary" id="set-save-hours" style="margin-top:10px;width:100%">บันทึกเวลาทำการ</button>
+            </div>
+          </section>
+        </div>
+
+        <div id="set-panel-promos" class="card" hidden>
+          <div class="card-head"><h3>โปรโมชั่นค่าเล่นที่เปิดใช้งาน</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>รหัส</th><th>รายละเอียด</th><th>ผ่อนผัน</th><th>เพดาน</th></tr></thead>
+              <tbody id="set-promos-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="set-panel-audit" class="card" hidden>
+          <div class="card-head">
+            <h3>ประวัติการดำเนินการ (Audit Log)</h3>
+            <input type="search" id="set-audit-search" placeholder="ค้นหาเหตุการณ์ / ผู้ทำรายการ..." style="max-width:260px;margin:0;padding:8px 12px;font-size:13.5px">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>เวลา</th><th>ผู้ทำรายการ</th><th>ประเภท</th><th>รายละเอียด</th></tr></thead>
+              <tbody id="set-audit-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <section id="set-panel-system" class="card settings-panel" hidden>
           <h2>ข้อมูลบนเครื่องนี้</h2>
           <p>ล้างข้อมูล WAROX POS ในเบราว์เซอร์นี้และเริ่มใหม่</p>
           <p id="settings-reset-access" hidden>เฉพาะ Owner และ IT Admin ที่รีเซ็ตข้อมูลได้</p>
@@ -2336,8 +2515,8 @@ import {
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดรวม รับสินค้า และตรวจนับ' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'ดูเงินเข้า–ออก บัญชีเงิน เจ้าหนี้ และรายการรออนุมัติ' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'ตรวจนับเงินสดทั้งสองกล่องและตรวจยอดโอนประจำวัน' },
-    { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'หน้า 11 — กำลังพัฒนา' },
-    { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่า', sub: '' }
+    { id: 'reports', icon: '▥', label: 'รายงาน', title: 'รายงาน', sub: 'สรุปยอดขาย สินค้าขายดี และแนวโน้มประจำร้าน' },
+    { id: 'settings', icon: '⚙', label: 'ตั้งค่า', title: 'ตั้งค่าและพนักงาน', sub: 'จัดการสิทธิ์ โปรโมชั่น เวลาร้าน และประวัติการดำเนินการ' }
   ];
 
   const STATUS_LABEL = {
@@ -4197,6 +4376,7 @@ import {
     const isInventory = currentNav === 'stock';
     const isFinance = currentNav === 'finance';
     const isClosing = currentNav === 'closing';
+    const isReports = currentNav === 'reports';
     const isSettings = currentNav === 'settings';
     if (!isPay) specialPayment = null;
     syncClosingDraft();
@@ -4204,7 +4384,7 @@ import {
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isRental || isInventory || isFinance || isClosing || isSettings || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isRental || isInventory || isFinance || isClosing || isReports || isSettings || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
@@ -4219,10 +4399,11 @@ import {
     $('inventory-view').hidden = !isInventory;
     $('finance-view').hidden = !isFinance;
     $('closing-view').hidden = !isClosing;
+    $('reports-view').hidden = !isReports;
     $('settings-view').hidden = !isSettings;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isRental || isInventory || isFinance || isClosing || isSettings;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isRental || isInventory || isFinance || isClosing || isReports || isSettings;
 
     if (isDash) {
       renderDashboard();
@@ -4236,10 +4417,10 @@ import {
       finance.render();
     } else if (isClosing) {
       closing.render();
+    } else if (isReports) {
+      renderReports();
     } else if (isSettings) {
-      const allowed = mayConfigure(currentRole());
-      $('settings-reset-button').hidden = !allowed;
-      $('settings-reset-access').hidden = allowed;
+      renderSettings();
     } else if (isMembers) {
       membership.render();
     } else if (isPay) {
@@ -4675,6 +4856,174 @@ import {
     $('username').value = '';
     $('error').textContent = '';
     renderShell();
+  };
+
+  // ---- 11 Reports & 12 Settings / Audit Log ----
+  let settingsTab = 'staff';
+
+  function filterReportSales() {
+    const range = $('rep-range')?.value || '7d';
+    const acct = $('rep-acct')?.value || 'all';
+    const now = Date.now();
+    const startCut = range === 'today'
+      ? new Date(now).setHours(0, 0, 0, 0) - 5 * 3600000
+      : range === '7d' ? now - 7 * 86400000
+      : range === '30d' ? now - 30 * 86400000
+      : 0;
+    return (state.salesHistory || []).filter(s => {
+      if (s.at < startCut) return false;
+      if (acct !== 'all' && s.account !== acct) return false;
+      return true;
+    });
+  }
+
+  function renderReports() {
+    const rows = filterReportSales();
+    let total = 0, bg = 0, food = 0, cash = 0, transfer = 0, mixed = 0;
+    const byDay = new Map();
+    const itemTotals = new Map();
+
+    for (const s of rows) {
+      const amt = Number(s.total) || 0;
+      total += amt;
+      if (s.account === 'boardgame') bg += amt; else food += amt;
+      if (s.method === 'cash') cash += amt;
+      else if (s.method === 'transfer') transfer += amt;
+      else mixed += amt;
+
+      const d = new Date(s.at || Date.now());
+      const key = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      byDay.set(key, (byDay.get(key) || 0) + amt);
+
+      for (const it of (s.items || [])) {
+        const p = getProduct(it.id);
+        const name = it.name || (p ? p.name : it.id) || 'รายการ';
+        const qty = Number(it.qty) || 1;
+        const lineAmt = Number(it.lineTotal ?? ((p ? p.price : Number(it.price) || 0) * qty)) || 0;
+        const prev = itemTotals.get(name) || { qty: 0, total: 0 };
+        itemTotals.set(name, { qty: prev.qty + qty, total: prev.total + lineAmt });
+      }
+    }
+
+    $('rep-total').textContent = `฿${total.toLocaleString('th-TH')}`;
+    $('rep-bg').textContent = `฿${bg.toLocaleString('th-TH')}`;
+    $('rep-food').textContent = `฿${food.toLocaleString('th-TH')}`;
+    $('rep-count').textContent = `${rows.length} บิล`;
+    $('rep-avg').textContent = rows.length ? `เฉลี่ย ฿${Math.round(total / rows.length).toLocaleString('th-TH')} / บิล` : 'เฉลี่ย ฿0 / บิล';
+    $('rep-cash').textContent = `฿${cash.toLocaleString('th-TH')}`;
+    $('rep-transfer').textContent = `฿${transfer.toLocaleString('th-TH')}`;
+    $('rep-mixed').textContent = `฿${mixed.toLocaleString('th-TH')}`;
+
+    const days = [...byDay.entries()].slice(-10);
+    const maxDay = Math.max(1, ...days.map(([, v]) => v));
+    $('rep-bars').innerHTML = days.length
+      ? days.map(([label, val]) => `
+        <div class="rep-bar-col">
+          <span class="rep-bar-val">฿${val.toLocaleString('th-TH')}</span>
+          <div class="rep-bar" style="height:${Math.max(8, Math.round((val / maxDay) * 100))}%"></div>
+          <span class="rep-bar-lbl">${label}</span>
+        </div>`).join('')
+      : '<p style="margin:auto;color:#94a3b8;font-size:13.5px">ยังไม่มียอดขายในช่วงเวลาที่เลือก</p>';
+
+    const top = [...itemTotals.entries()].sort((a, b) => b[1].qty - a[1].qty).slice(0, 10);
+    $('rep-top-items').innerHTML = top.length
+      ? top.map(([name, stat]) => `<tr><td>${name}</td><td style="text-align:right">${stat.qty}</td><td style="text-align:right;font-weight:700">฿${stat.total.toLocaleString('th-TH')}</td></tr>`).join('')
+      : '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีข้อมูลสินค้าขายดี</td></tr>';
+
+    const pendingCount = (state.finance?.requests || []).filter(r => r.status === 'pending').length +
+      (state.rental?.refunds || []).filter(r => r.status === 'pending').length;
+    const lowStock = (state.products || []).filter(p => p.stock <= p.lowThreshold).length;
+    $('rep-pending').textContent = `${pendingCount} รายการ`;
+    $('rep-low-stock').textContent = `${lowStock} รายการ`;
+  }
+
+  function exportReportsCsv() {
+    const rows = filterReportSales();
+    const header = ['เลขบิล', 'วันที่เวลา', 'หมวดบัญชี', 'ช่องทางชำระ', 'ยอดรวม', 'ผู้รับชำระ'];
+    const lines = rows.map(s => [
+      s.id || '',
+      `${formatThaiDate(new Date(s.at))} ${formatTime(s.at)}`,
+      ACCOUNT_LABEL[s.account] || s.account || '',
+      s.method === 'cash' ? 'เงินสด' : s.method === 'transfer' ? 'เงินโอน' : 'ผสม',
+      s.total || 0,
+      s.by || ''
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+    const csv = '\uFEFF' + [header.join(','), ...lines].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `warox-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`ส่งออกรายงาน ${rows.length} บิลเรียบร้อยแล้ว`);
+  }
+
+  function renderSettings() {
+    const allowed = mayConfigure(currentRole());
+    $('settings-reset-button').hidden = !allowed;
+    $('settings-reset-access').hidden = allowed;
+    $('set-save-hours').disabled = !allowed;
+
+    document.querySelectorAll('.set-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.setTab === settingsTab);
+    });
+    ['staff', 'promos', 'audit', 'system'].forEach(key => {
+      $('set-panel-' + key).hidden = settingsTab !== key;
+    });
+
+    $('set-users-body').innerHTML = Object.entries(ROLES).map(([username, info]) => {
+      const cls = username === 'staff' ? ' staff' : username === 'manager' ? ' manager' : '';
+      return `<tr><td><strong>${username}</strong></td><td>${info.name}</td><td><span class="set-role-badge${cls}">${info.label}</span></td><td>ใช้งาน</td></tr>`;
+    }).join('');
+
+    $('set-open-time').value = state.storeSettings?.openingTime || '08:00';
+    $('set-close-time').value = state.storeSettings?.closingTime || '24:00';
+
+    $('set-promos-body').innerHTML = Object.entries(PROMOS).map(([id, p]) => `
+      <tr>
+        <td><code>${id}</code></td>
+        <td>${p.label}</td>
+        <td>${p.grace ? p.grace + ' นาที' : '—'}</td>
+        <td>${p.cap === 0 ? 'ฟรี' : p.flat ? 'เหมา ฿' + p.flat : '฿' + p.cap}</td>
+      </tr>`).join('');
+
+    const q = ($('set-audit-search')?.value || '').trim().toLowerCase();
+    const events = [];
+    for (const a of (state.rental?.audit || [])) {
+      events.push({ at: a.at || 0, actor: ROLES[a.actor]?.name || a.actor || '—', kind: 'เช่าบอร์ดเกม', detail: `${a.action || ''} ${a.ref || ''}${a.reason ? ' · ' + a.reason : ''}` });
+    }
+    for (const s of (state.salesHistory || [])) {
+      events.push({ at: s.at || 0, actor: s.by || '—', kind: 'ขาย / รับชำระ', detail: `${s.id || ''} · ฿${Number(s.total || 0).toLocaleString('th-TH')} (${ACCOUNT_LABEL[s.account] || s.account || ''})` });
+    }
+    events.sort((a, b) => b.at - a.at);
+    const filtered = q ? events.filter(e => `${e.actor} ${e.kind} ${e.detail}`.toLowerCase().includes(q)) : events;
+    $('set-audit-body').innerHTML = filtered.length
+      ? filtered.slice(0, 100).map(e => `<tr><td>${formatThaiDate(new Date(e.at))} ${formatTime(e.at)}</td><td>${e.actor}</td><td>${e.kind}</td><td>${e.detail}</td></tr>`).join('')
+      : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px 6px">ยังไม่มีประวัติรายการ</td></tr>';
+  }
+
+  $('rep-range').onchange = renderReports;
+  $('rep-acct').onchange = renderReports;
+  $('rep-export-csv').onclick = exportReportsCsv;
+  document.querySelectorAll('.set-tab').forEach(btn => {
+    btn.onclick = () => {
+      settingsTab = btn.dataset.setTab;
+      renderSettings();
+    };
+  });
+  $('set-audit-search').addEventListener('input', renderSettings);
+  $('set-save-hours').onclick = async () => {
+    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่แก้ไขเวลาทำการได้');
+    const openingTime = $('set-open-time').value.trim();
+    const closingTime = $('set-close-time').value.trim();
+    if (!/^\d{2}:\d{2}$/.test(openingTime) || !/^\d{2}:\d{2}$/.test(closingTime)) {
+      return showToast('รูปแบบเวลาไม่ถูกต้อง ใช้ HH:MM (เช่น 08:00)');
+    }
+    await transact(next => { next.storeSettings = { ...(next.storeSettings || {}), openingTime, closingTime }; });
+    showToast(`บันทึกเวลาทำการ ${openingTime}–${closingTime} น. แล้ว`);
   };
 
   $('settings-reset-button').onclick = openResetConfirmation;
