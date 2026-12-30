@@ -71,6 +71,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
   let activeTab = 'catalog';
   let scanProduct = null;
   let scanUnknown = null;
+  let useReceivingProduct;
   let countOwner;
   const countDraft = new Map();
   const filters = { q: '', category: '', status: '', sort: 'name' };
@@ -268,7 +269,10 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       if (name === 'query') control.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         event.preventDefault();
-        if (barcodeProduct(control.value)) scanBarcode(control.value);
+        const query = normalizeBarcode(control.value, getState().products);
+        if (barcodeProduct(query) || (/^[\w.-]{5,48}$/.test(query) && /\d/.test(query) && !filteredProducts().length)) {
+          scanBarcode(control.value);
+        }
         else control.select();
       });
     }
@@ -282,12 +286,34 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
       const search = panel.querySelector('[name="catalog-query"]');
       search.focus();
       search.select();
+      scannedCatalogDialog(product.barcode, product);
     };
+    scanUnknown = scannedCatalogDialog;
     $('inventory-add').onclick = () => productForm();
     $('inventory-categories').onclick = openCategories;
     $('inventory-import').onclick = openImport;
     $('inventory-export').onclick = () => exportCatalog(filteredProducts());
     drawCatalogRows();
+  }
+
+  function receiveFromCatalog(product) {
+    setTab('receiving');
+    useReceivingProduct(product);
+  }
+
+  function scannedCatalogDialog(barcode, product) {
+    const title = product ? 'พบสินค้าในระบบ' : 'ยังไม่มีบาร์โค้ดนี้ในระบบ';
+    const label = product ? 'รับสินค้าเข้า' : 'สร้างสินค้าแล้วรับเข้า';
+    showModal(title, `<p>${product ? '<strong>'+html(product.name)+'</strong> · ' : ''}${html(barcode)}</p>
+      ${product ? `<p class="inventory-note">${product.isArchived ? 'คืนสินค้าเข้ารายการก่อนรับเข้า' : 'คงเหลือ '+amount(product.stock)+' '+html(product.baseUnit)}</p>` : ''}
+      <div class="modal-actions">${product?.isArchived ? '' : button('inventory-scan-receive',label,'btn-primary')}${closeButton}</div>`, false);
+    const receive = $('inventory-scan-receive');
+    if (!receive) return;
+    receive.onclick = () => {
+      closeModal();
+      if (product) receiveFromCatalog(product);
+      else productForm(undefined, receiveFromCatalog, barcode);
+    };
   }
 
   function drawCatalogRows() {
@@ -592,6 +618,7 @@ export function createInventoryUI({ getState, getRole, transact, showToast, clos
         quantity.select();
       }
     }
+    useReceivingProduct = product => selectReceivedProduct(freeLine(), product, true);
     wireScanner(form, product => {
       const matching = list().find(line => lineValue(line,'productId') === product.id && lineValue(line,'unit') === product.baseUnit);
       if (matching) {
