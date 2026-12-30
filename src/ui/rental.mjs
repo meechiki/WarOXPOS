@@ -281,6 +281,7 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
           <button type="button" class="row-btn" data-bulk-pick="visible">เลือกทั้งหมดที่แสดง</button>
           <button type="button" class="row-btn" data-bulk-pick="unset">เฉพาะยังไม่ตั้งราคา</button>
           <button type="button" class="row-btn" data-bulk-pick="none">ล้างที่เลือก</button>
+          <button type="button" class="row-btn" data-bulk-print>พิมพ์ฉลาก A4</button>
         </div>
         <strong data-bulk-count style="font-size:13px;color:var(--blue-dark)">เลือกแล้ว 0 เกม</strong>
       </div>`+
@@ -341,6 +342,10 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       countEl.textContent=`เลือกแล้ว ${selected.size} เกม`;
     });
     form.addEventListener('click',event=>{
+      if (event.target.closest('[data-bulk-print]')) {
+        printBulkLabels([...selected]);
+        return;
+      }
       const pick=event.target.closest('[data-bulk-pick]')?.dataset.bulkPick;
       if (!pick) return;
       if (pick==='visible') visibleGames().forEach(g=>selected.add(g.id));
@@ -804,6 +809,41 @@ export function createRentalUI({ getState,getRole,transact,showToast,closeModal,
       ${refunds.map(ref=>`<p>คืนมัดจำ ${money(ref.amount)} · ${html(statusNames[ref.status])}${ref.paidAt?' · '+time(ref.paidAt):''}</p>`).join('')}
       ${order.terms?`<p>เงื่อนไขการเช่า ${html(order.terms)}</p>`:''}`;
     openDialog(lang,`<section data-rental-print>${content}</section><div class="modal-actions">${button('print','พิมพ์ใบรายการ','','btn-primary')}${close}</div>`);
+  }
+
+  function printBulkLabels(gameIds) {
+    if (!gameIds.length) {
+      showToast('กรุณาเลือกอย่างน้อย 1 เกมก่อนพิมพ์ฉลาก');
+      return;
+    }
+    const items=[];
+    for (const gameId of gameIds) {
+      const game=rentalMaster(getState(),gameId);
+      const copy=records().copies.find(row=>row.gameId===gameId);
+      if (!game||!copy) continue;
+      const cfg=records().configs[gameId];
+      items.push({name:game.name,id:copy.id,barcode:copy.barcode,rate:cfg?.rate});
+    }
+    if (!items.length) {
+      showToast('เกมที่เลือกยังไม่มีกล่องเกม กรุณาตั้งราคาและเปิดให้เช่าก่อนครับ');
+      return;
+    }
+    const paper=document.createElement('section');
+    document.getElementById('finance-print-report')?.remove();
+    paper.id='finance-print-report';
+    paper.innerHTML=`<div class="rental-label-sheet">${items.map((item,idx)=>`
+      <div class="rental-label-card">
+        <h4>${html(item.name)}</h4>
+        <p>${html(item.id)}${item.rate!=null?' · '+money(item.rate)+'/วัน':''}</p>
+        <canvas data-label-idx="${idx}"></canvas>
+      </div>`).join('')}</div>`;
+    items.forEach((item,idx)=>{
+      drawBarcode(paper.querySelector(`[data-label-idx="${idx}"]`),item.barcode);
+    });
+    document.body.append(paper);
+    document.body.classList.add('finance-printing');
+    window.addEventListener('afterprint',()=>{paper.remove();document.body.classList.remove('finance-printing');},{once:true});
+    window.print();
   }
 
   function printDocument(node,copyId) {
