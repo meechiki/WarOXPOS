@@ -10,6 +10,7 @@ import { initializeFinance, financeBalances, financeSummary, recordOpening, reco
 const date='2026-12-29';
 const now=Date.parse('2026-12-29T10:00:00+07:00');
 const afterMidnight=Date.parse('2026-12-30T00:15:00+07:00');
+const nextOpening=Date.parse('2026-12-30T08:00:00+07:00');
 const cash=(a,b)=>({'cash-a':a,'cash-b':b});
 const bank=(a,b)=>({'bank-a':a,'bank-b':b});
 const empty=()=>initializeCashClosing(initializeFinance({salesHistory:[],stockReceivings:[],stockMovements:[],sessions:{},heldBills:[]}));
@@ -32,11 +33,13 @@ const sales=(state,day,method,account,total,parts={})=>state.salesHistory.push({
 test('strict opening locks selling, accepts zero, rejects double open and preserves the old round across midnight',()=>{
   const state=empty();
   assert.throws(()=>requireOpenBusinessDay(state,now),/ยังไม่ได้เปิดยอด/);
+  assert.throws(()=>countOpening(state,{cash:cash(0,0)},'staff',Date.parse('2026-12-29T07:59:59+07:00')),/08:00 ถึง 24:00/);
   assert.throws(()=>countOpening(state,{cash:cash(-1,0)},'staff',now),/จำนวนเงิน/);
-  const id=countOpening(state,{cash:cash(0,'0.00')},'staff',now);
+  const openingTime=Date.parse('2026-12-29T08:00:00+07:00');
+  const id=countOpening(state,{cash:cash(0,'0.00')},'staff',openingTime);
   assert.equal(activeBusinessDay(state).opening.expected['cash-a'],null);
   assert.throws(()=>countOpening(state,{cash:cash(0,0)},'owner',now),/ค้าง/);
-  confirmOpening(state,id,{},'staff',now);
+  confirmOpening(state,id,{},'staff',openingTime);
   const refreshed=initializeCashClosing(JSON.parse(JSON.stringify(state)));
   assert.equal(requireOpenBusinessDay(refreshed,now).id,id);
   assert.equal(businessDayStatus(refreshed,afterMidnight).overdue,true);
@@ -128,9 +131,10 @@ test('partial cash custody, immediate deposit and pending deposit affect one dra
   verifyDeposit(state,day.id,day.pendingDeposits[0].id,'ใบนำฝาก','staff',afterMidnight);
   assert.equal(balance(state,'bank-b','2026-12-30'),10000);
   assert.throws(()=>verifyDeposit(state,day.id,day.pendingDeposits[0].id,'ใบนำฝาก','staff',afterMidnight),/ยืนยันแล้ว/);
-  const id=countOpening(state,{cash:cash(275,100)},'staff',afterMidnight);
+  assert.throws(()=>countOpening(state,{cash:cash(275,100)},'staff',afterMidnight),/08:00 ถึง 24:00/);
+  const id=countOpening(state,{cash:cash(275,100)},'staff',nextOpening);
   assert.deepEqual(activeBusinessDay(state).opening.delta,cash(0,0));
-  confirmOpening(state,id,{},'staff',afterMidnight);
+  confirmOpening(state,id,{},'staff',nextOpening);
 });
 
 test('closing uses the normal approval for expenses, prohibits Staff drawings, and keeps the original snapshot after correction',()=>{
@@ -161,7 +165,7 @@ test('reminders follow local store time and preserve the Business Date after mid
   open(state);
   assert.throws(()=>setClosingReminder(state,15,'staff'),/ไม่มีสิทธิ์/);
   setClosingReminder(state,15,'mee');
-  assert.equal(closingReminder(state,Date.parse('2026-12-29T22:40:00+07:00')),'');
-  assert.match(closingReminder(state,Date.parse('2026-12-29T22:50:00+07:00')),/10 นาที/);
+  assert.equal(closingReminder(state,Date.parse('2026-12-29T23:44:59+07:00')),'');
+  assert.match(closingReminder(state,Date.parse('2026-12-29T23:50:00+07:00')),/10 นาที/);
   assert.match(closingReminder(state,afterMidnight),/2026-12-29/);
 });

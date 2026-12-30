@@ -19,12 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - run: |
-          mkdir -p site
-          mkdir -p site/src
-          cp index.html site/
-          cp -R src/domain src/ui src/vendor site/src/
-          touch site/.nojekyll
+      - run: node .github/scripts/build-pages.mjs site "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

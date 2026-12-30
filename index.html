@@ -1879,7 +1879,20 @@ td {
           <div class="pin-dots" id="pin-dots" role="status" aria-label="รหัส PIN 4 หลัก">
             <span></span><span></span><span></span><span></span>
           </div>
-          <div class="keypad" id="keypad" aria-label="แป้น PIN"></div>
+          <div class="keypad" id="keypad" role="group" aria-label="แป้น PIN">
+            <button type="button" data-pin="1">1</button>
+            <button type="button" data-pin="2">2</button>
+            <button type="button" data-pin="3">3</button>
+            <button type="button" data-pin="4">4</button>
+            <button type="button" data-pin="5">5</button>
+            <button type="button" data-pin="6">6</button>
+            <button type="button" data-pin="7">7</button>
+            <button type="button" data-pin="8">8</button>
+            <button type="button" data-pin="9">9</button>
+            <span aria-hidden="true"></span>
+            <button type="button" data-pin="0">0</button>
+            <button type="button" class="del" data-pin="delete" aria-label="ลบตัวเลข">⌫</button>
+          </div>
           <p id="error" class="error" role="alert"></p>
           <div class="hints">
             <small>กรอก PIN ครบ 4 หลักเพื่อเข้าสู่ระบบอัตโนมัติ</small>
@@ -2264,7 +2277,7 @@ import { createFinanceUI } from './src/ui/finance.mjs';
 import { initializeFinance, financeRows } from './src/domain/finance.mjs';
 import { createCashClosingUI, businessStatusLabel } from './src/ui/cash-closing.mjs';
 import {
-  initializeCashClosing, activeBusinessDay, businessDayStatus, requireOpenBusinessDay, closingReminder
+  initializeCashClosing, activeBusinessDay, businessDayStatus, businessHours, requireOpenBusinessDay, closingReminder
 } from './src/domain/cash-closing.mjs';
 import { lineTotal, roundBaht, salesForDay } from './src/domain/pos-sales.mjs';
 import {
@@ -2285,7 +2298,7 @@ import {
   const ATTEMPT_KEY = 'warox-demo-attempts';
   const STATE_KEY = 'warox-pos-state-v1';
   const DRAFT_PREFIX = 'warox-pos-sale-draft-';
-  const draftKey = DRAFT_PREFIX + crypto.randomUUID();
+  const draftKey = DRAFT_PREFIX + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   const draftLifetime = 5 * 60 * 1000;
   const TAG_COUNT = 50;
 
@@ -2710,26 +2723,6 @@ import {
     renderShell();
   }
 
-  function initKeypad() {
-    const pad = $('keypad');
-    for (const n of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) {
-      const el = document.createElement(n ? 'button' : 'span');
-      if (n) {
-        el.type = 'button';
-        el.textContent = n;
-        if (n === '⌫') {
-          el.className = 'del';
-          el.setAttribute('aria-label', 'ลบตัวเลข');
-          el.onclick = popDigit;
-        } else {
-          el.setAttribute('aria-label', n);
-          el.onclick = () => pushDigit(n);
-        }
-      }
-      pad.append(el);
-    }
-  }
-
   // ---- Navigation ----
   function renderNav() {
     const nav = $('nav-list');
@@ -2779,7 +2772,8 @@ import {
     const banner=$('business-day-banner');
     const section=['open','closing'].includes(status) ? 'close' : 'open';
     const since=day?.openedAt ? new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'}).format(day.openedAt) : '';
-    const content=`<div><strong>${label}</strong><span>${day ? html(day.date)+' · ' : ''}${since ? 'เปิด '+since+' น. โดย '+html(ROLES[day.openedBy]?.name || '')+' · ' : ''}เวลาทำการ 10:00–23:00 น.</span>
+    const hours=businessHours(state);
+    const content=`<div><strong>${label}</strong><span>${day ? html(day.date)+' · ' : ''}${since ? 'เปิด '+since+' น. โดย '+html(ROLES[day.openedBy]?.name || '')+' · ' : ''}เวลาทำการ ${html(hours.opening)}–${html(hours.closing)} น.</span>
       ${reminder ? `<span class="closing-warning-text">${html(reminder)}${Object.keys(state.sessions).length ? ' · ลูกค้าค้าง '+Object.keys(state.sessions).length+' คน' : ''}${state.heldBills.length ? ' · บิลพัก '+state.heldBills.length+' ใบ' : ''}</span>` : ''}</div>
       <button type="button" class="btn-primary">${status==='closed' ? 'ดูประวัติปิดยอด' : section==='close' ? 'ไปหน้าปิดยอด' : 'ไปหน้าเปิดยอด'}</button>`;
     if (banner.dataset.content===content) return;
@@ -4340,7 +4334,12 @@ import {
   }
 
   // ---- Wire Events ----
-  initKeypad();
+  $('keypad').addEventListener('click', event => {
+    const button = event.target.closest('[data-pin]');
+    if (!button) return;
+    if (button.dataset.pin === 'delete') popDigit();
+    else pushDigit(button.dataset.pin);
+  });
 
   $('username').addEventListener('keydown', e => {
     if (e.key === 'Enter') {

@@ -1,6 +1,6 @@
 import { accounts, canViewFinance, canApproveFinance } from '../domain/finance.mjs';
 import {
-  cashBoxes, bankAccounts, businessDayStatus, closingBlockers, businessDate, countOpening, confirmOpening, cancelOpening,
+  cashBoxes, bankAccounts, businessDayStatus, businessHours, closingBlockers, businessDate, countOpening, confirmOpening, cancelOpening,
   startClosing, cancelClosing, countClosing, closingPlan, finishClosing, closingHistory, verifyDeposit, lineClosingSummary,
   requestClosingCorrection, decideClosingCorrection, setClosingReminder, recordClosingException, expensesForClosing
 } from '../domain/cash-closing.mjs';
@@ -96,7 +96,8 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
           <input type="hidden" name="day" value="${html(day.id)}">
           ${action('cancel-opening','ยกเลิกและตรวจนับใหม่',day.id)}`,'ยืนยันเปิดยอด'));
     }
-    return main(form('count-opening',message('ตรวจนับเงินสดทั้งสองกล่อง','กรอกยอดที่นับได้จริง แล้วกดยืนยันเพื่อเปรียบเทียบกับยอดอ้างอิง')+
+    const {opening,closing}=businessHours(getState());
+    return main(form('count-opening',message('ตรวจนับเงินสดทั้งสองกล่อง',`เปิดยอดได้ตั้งแต่ ${html(opening)} น. · ปิดร้าน ${html(closing)} น. กรอกยอดที่นับได้จริงเพื่อเปรียบเทียบกับยอดอ้างอิง`)+
       boxGroup('เงินสดที่นับได้',accountFields(cashBoxes,'cash-'))+
       `<div class="closing-fields">${noteField('note','หมายเหตุ (ถ้ามี)')}${evidenceField()}</div>`,'ยืนยันผลตรวจนับ'));
   }

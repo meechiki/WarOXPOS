@@ -6,6 +6,10 @@ import { shopDateTime } from './membership.mjs';
 export const cashBoxes = Object.keys(accounts).filter(id => accounts[id].method === 'cash');
 export const bankAccounts = Object.keys(accounts).filter(id => accounts[id].method === 'transfer');
 export const businessDate = now => shopDateTime(now).date;
+export const businessHours = state => ({
+  opening: state.storeSettings?.openingTime ?? '08:00',
+  closing: state.storeSettings?.closingTime ?? '24:00'
+});
 const operators = ['owner','manager','mee','staff'];
 const text = value => String(value ?? '').trim();
 const sum = values => values.reduce((total,value)=>total+value,0);
@@ -22,6 +26,19 @@ const noteFor = (value,message) => {
 
 function requireOperator(actor) {
   if (!operators.includes(actor)) throw new Error('กรุณาเข้าสู่ระบบก่อนทำรายการ');
+}
+
+function minuteOfDay(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+function requireOpeningHours(state, now) {
+  const { opening, closing } = businessHours(state);
+  const minute = minuteOfDay(shopDateTime(now).time);
+  if (minute < minuteOfDay(opening) || minute >= minuteOfDay(closing)) {
+    throw new Error(`เปิดยอดได้ตั้งแต่ ${opening} ถึง ${closing} น. ตามเวลาไทย`);
+  }
 }
 
 export function initializeCashClosing(state) {
@@ -85,6 +102,7 @@ export function countOpening(state, input, actor, now) {
   const date = businessDate(now);
   if (activeBusinessDay(state)) throw new Error('มีรอบเปิดยอดหรือรอบตรวจนับค้างอยู่');
   if (state.cashClosing.closedDates.includes(date)) throw new Error('ปิดยอดวันทำการนี้แล้ว เปิดซ้ำไม่ได้');
+  requireOpeningHours(state,now);
   const actual = countAmounts(cashBoxes,input.cash);
   const basis = cashBasis(state,date);
   const expected = byAccount(cashBoxes,id=>basis[id].expected);
@@ -111,6 +129,7 @@ export function cancelOpening(state,id,actor,now) {
 export function confirmOpening(state,id,reasons,actor,now) {
   const day = requireDay(state,id,'opening',actor);
   if (day.date !== businessDate(now)) throw new Error('วันทำการเปลี่ยนแล้ว กรุณายกเลิกและตรวจนับใหม่');
+  requireOpeningHours(state,now);
   const {opening}=day;
   const basis=cashBasis(state,day.date);
   if (cashBoxes.some(key=>opening.expected[key]!==basis[key].expected)) throw new Error('ยอดการเงินเปลี่ยนแล้ว กรุณายกเลิกและตรวจนับใหม่');
@@ -326,10 +345,7 @@ export function closingReminder(state,now) {
   const {day,status,overdue}=businessDayStatus(state,now);
   if (overdue) return 'ยังไม่ได้ปิดยอดของวันที่ '+day.date;
   if (status!=='open'&&status!=='closing') return '';
-  const [hour,minute]=timeLabel.format(now).split(':').map(Number);
-  const configured=state.storeSettings?.closingTime ?? '23:00';
-  const [closeHour,closeMinute]=configured.split(':').map(Number);
-  const remaining=closeHour*60+closeMinute-hour*60-minute;
+  const remaining=minuteOfDay(businessHours(state).closing)-minuteOfDay(shopDateTime(now).time);
   if (remaining<=0) return 'ถึงเวลาปิดร้าน กรุณาตรวจสอบลูกค้าและปิดยอด';
   if (remaining<=state.cashClosing.reminderMinutes) return 'ใกล้ปิดร้าน · อีก '+remaining+' นาที';
   return '';
