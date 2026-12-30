@@ -61,3 +61,13 @@ Open **เปิด-ปิดยอด** and enter the counted cash for both dra
 Before closing, settle active tables, held bills, carts, and payments. Enter the cash and transfer counts before viewing the expected amounts. Recounts preserve the earlier attempts. Differences require a reason for each affected account. At closing, keep cash, record a withdrawal, confirm a deposit, or leave a deposit pending until it reaches the bank. Withdrawals as capital or approved expenses use Finance permissions and accounting. Corrections are reviewed separately from the closing snapshot.
 
 History supports CSV, Excel, and print-to-PDF, and closed rounds have a summary to copy to LINE. Statement checks, deposits, and LINE sharing are manual, and reminders appear while the POS is open. The prototype stores counts and optional evidence in the current browser profile, with no shared server or background notifications.
+
+## Game rental 06B
+
+Open **เช่าบอร์ดเกม** under **สมาชิก**. The catalog is a snapshot of the 204 entries exposed in the public WAROX Guide library at https://warox-guide.web.app/?view=library. POS uses the existing game IDs, links back to the source library, and can import catalog updates from CSV/XLSX. The Guide is read-only from POS. Configure the rental fee and register each physical copy before booking it. The table module has no copy-level checkout, so verify availability at handover.
+
+Use reservations for advance amounts and rental orders for pick-up. The existing payment screen accepts cash, bank transfer, or split payment after opening the cash day. Confirm the copy and inspect its condition before handover. Rental copies have their own inventory statuses. Return selected boxes, compare condition, then collect extra charges or request approval and record the actual deposit refund.
+
+Finance separates actual receipts from deferred rental fees, advances, and deposit liabilities. Charges covered by the already-held deposit add revenue without generating a second cash inflow. Closing counts rental cash and reconciles bank receipts and bank refunds separately. Rental receipts and return slips support browser printing, and reminder text can be copied for manual sending.
+
+Rental income recognition remains pending until the Owner approves a policy. The default late-day workflow asks staff to confirm the day count and record a reason. Existing paid reservations and unused time require a manual decision for cancellations, no-shows, or early returns. Renewal estimates use the original rate pending Owner confirmation. Private contact data stays in the browser-local prototype. No automatic messaging, banking or Guide sync is enabled.

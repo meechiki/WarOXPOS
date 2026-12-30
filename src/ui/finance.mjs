@@ -593,7 +593,7 @@ export function createFinanceUI({ getState, getRole, transact, showToast, closeM
           ${row.replacementOf?`<p>ทดแทนรายการ ${html(row.replacementOf)}</p>`:''}
           ${canApproveFinance(getRole()) && row.reverses && ['income','expense'].includes(row.originalKind) &&
             !getState().finance.records.some(item=>item.replacementOf===row.reverses)?button('replace:'+row.reverses,'ลงรายการทดแทน'):''}
-          ${canApproveFinance(getRole())&&!row.closingRef&&!['opening','openingAdjustment','reversal','refund'].includes(row.kind)?button('reverse:'+row.id,'กลับรายการ'):''}`;
+          ${canApproveFinance(getRole())&&!row.closingRef&&!row.kind.startsWith('rental')&&!['opening','openingAdjustment','reversal','refund'].includes(row.kind)?button('reverse:'+row.id,'กลับรายการ'):''}`;
       }
       dialog('เอกสารอ้างอิง',content+`<div class="modal-actions">${close}</div>`);
     } catch(error) { showToast(error.message); }

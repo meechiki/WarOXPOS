@@ -50,7 +50,7 @@ function reasonFields(ids,prefix,delta) {
     const presets=accounts[id].method==='cash'
       ? ['เงินสดเข้า–ออกยังไม่บันทึก','ยอดรับหรือเงินทอนคลาดเคลื่อน']
       : ['ยอดโอนไม่ตรงวันทำการ','รายการโอนยังไม่บันทึก'];
-    return `<div class="closing-reason"><label>${html(accounts[id].name)} · ${words(delta[id])}
+    return `<div class="closing-reason"><label>${prefix==='reason-out-'?'โอนคืน · ':''}${html(accounts[id].name)} · ${words(delta[id])}
       <select name="${prefix+id}" required data-variance-reason>
         ${option('','เลือกเหตุผล')}${[reasonLabel,...presets].map(reason=>option(reason,reason)).join('')}${option('other','ระบุสาเหตุอื่น')}
       </select></label>
@@ -158,14 +158,16 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
       const title=day.attempts.length?'ตรวจนับใหม่หลังเห็นยอดระบบ':'ตรวจนับจริงก่อนดูยอดระบบ';
       return main(form('count-closing',message(title,'กรอกยอดเงินสดที่นับได้และยอดโอนรับตามรายการของรอบนี้จากแอปธนาคาร หากรอบนี้ไม่มีเงินโอนรับจากรายการในร้าน ให้กรอก 0 บาท')+
         `<input type="hidden" name="day" value="${html(day.id)}"><input type="hidden" name="previous" value="${html(day.work.latest||'')}">`+
-        boxGroup('นับเงินสด',accountFields(cashBoxes,'cash-'))+boxGroup('ตรวจยอดโอนจากการขาย',accountFields(bankAccounts,'bank-'))+
+        boxGroup('นับเงินสด',accountFields(cashBoxes,'cash-'))+boxGroup('ตรวจยอดเงินโอนเข้าจากการขายและการเช่า',accountFields(bankAccounts,'bank-'))+
+        `<details class="closing-handling"><summary>ตรวจยอดโอนคืนจากการเช่า (ถ้ามี)</summary>
+          <div class="closing-fields">${bankAccounts.map(id=>moneyField('bank-out-'+id,accounts[id].name,false)).join('')}</div></details>`+
         `<div class="closing-fields">${day.attempts.length?noteField('reason','เหตุผลที่ตรวจนับใหม่',true):''}${evidenceField()}</div>`+
         action('cancel-closing','ยกเลิกการปิดยอด',day.id),'ยืนยันผลตรวจนับ'));
     }
     return main(`<h4>ผลตรวจนับครั้งที่ ${attempt.number}${attempt.recount?' · ตรวจใหม่หลังเห็นยอดระบบ':''}</h4>${countView(attempt)}
       <div class="closing-actions">${action('recount','ตรวจนับใหม่')}${action('cancel-closing','ยกเลิกการปิดยอด',day.id)}</div>
       ${form('plan',`<input type="hidden" name="day" value="${html(day.id)}"><input type="hidden" name="attempt" value="${html(attempt.id)}">
-        ${varianceSection(reasonFields(cashBoxes,'reason-',attempt.cashDelta)+reasonFields(bankAccounts,'reason-',attempt.bankDelta))}
+        ${varianceSection(reasonFields(cashBoxes,'reason-',attempt.cashDelta)+reasonFields(bankAccounts,'reason-',attempt.bankDelta)+reasonFields(bankAccounts,'reason-out-',attempt.bankOutDelta || {}))}
         <h4>จัดการเงินสดหลังตรวจนับ</h4><p>เว้นช่องยอดเงินว่างเพื่อเก็บเงินไว้ในกล่อง</p>
         ${cashBoxes.map(id=>handlingFields(id)).join('')}${noteField('note','หมายเหตุปิดยอด (ถ้ามี)')}`,'ตรวจสอบสรุป')}`);
   }
@@ -187,8 +189,11 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
   }
 
   function countView(attempt) {
+    const showRefund=bankAccounts.some(key=>attempt.actualBankOut?.[key]||attempt.expected.rentalBankOut?.[key]);
     return comparison(cashBoxes,Object.fromEntries(cashBoxes.map(key=>[key,attempt.expected.cash[key].expected])),attempt.actual,attempt.cashDelta)+
-      comparison(bankAccounts,attempt.expected.bank,attempt.actualBank,attempt.bankDelta)+evidencePreview(attempt.evidence);
+      comparison(bankAccounts,attempt.expected.bank,attempt.actualBank,attempt.bankDelta)+
+      (showRefund?'<h4>ตรวจยอดโอนคืนจากการเช่า</h4>'+comparison(bankAccounts,attempt.expected.rentalBankOut,attempt.actualBankOut,attempt.bankOutDelta):'')+
+      evidencePreview(attempt.evidence);
   }
 
   function planView(plan) {
@@ -199,7 +204,8 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
         `<strong>${money(handling.remaining)}</strong>${handling.items.map(item=>'<br>'+html(handlingNames[item.type])+' '+money(item.amount)+
           (item.destination?' · '+html(accounts[item.destination].name):'')+evidencePreview(item.evidence)).join('')}`];
     }))+countView(plan.attempt)+
-      Object.entries({...plan.cashReasons,...plan.bankReasons}).filter(([,value])=>value).map(([key,value])=>`<p>${html(accounts[key].name)} · ${html(value)}</p>`).join('')+
+      [...Object.entries(plan.cashReasons),...Object.entries(plan.bankReasons),...Object.entries(plan.bankOutReasons||{})]
+        .filter(([,value])=>value).map(([key,value])=>`<p>${html(accounts[key].name)} · ${html(value)}</p>`).join('')+
       (plan.note?`<p>หมายเหตุ ${html(plan.note)}</p>`:'');
   }
 
@@ -227,7 +233,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
     </div>`;
   }
 
-  const anyDifference = day => [day.opening.delta,day.closing?.attempt.cashDelta,day.closing?.attempt.bankDelta]
+  const anyDifference = day => [day.opening.delta,day.closing?.attempt.cashDelta,day.closing?.attempt.bankDelta,day.closing?.attempt.bankOutDelta]
     .some(group=>Object.values(group??{}).some(value=>value));
   function filteredHistory() {
     const {from,to,actor,status}=historyFilters;
@@ -298,7 +304,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
       depositEvidence:await readEvidence(data.get('depositEvidence-'+id))
     }])));
     return {attempt:data.get('attempt'), handling, note:data.get('note'), cashReasons:readReasons(cashBoxes,data,'reason-'),
-      bankReasons:readReasons(bankAccounts,data,'reason-')};
+      bankReasons:readReasons(bankAccounts,data,'reason-'),bankOutReasons:readReasons(bankAccounts,data,'reason-out-')};
   }
 
   async function onSubmit(event) {
@@ -324,7 +330,7 @@ export function createCashClosingUI({ getState,getRole,transact,roles,showToast,
           showToast('เปิดยอดประจำวันแล้ว');
           break;
         case 'count-closing': {
-          const input={cash:getValues(cashBoxes,data,'cash-'),bank:getValues(bankAccounts,data,'bank-'),
+          const input={cash:getValues(cashBoxes,data,'cash-'),bank:getValues(bankAccounts,data,'bank-'),bankOut:getValues(bankAccounts,data,'bank-out-'),
             reason:data.get('reason'),previous:data.get('previous'),evidence:await readEvidence(data.get('evidence'))};
           await transact(state=>countClosing(state,day,input,actor,now));
           recount=false;

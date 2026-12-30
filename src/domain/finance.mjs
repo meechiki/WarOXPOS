@@ -25,7 +25,10 @@ export const financeKinds = {
   drawings: 'ถอนทุน', purchase: 'จ่ายซื้อสินค้า', payablePayment: 'ชำระเจ้าหนี้', refund: 'คืนเงินลูกค้า',
   reversal: 'กลับรายการ', stockLoss: 'ความเสียหายจากสต็อก', recognition: 'รับรู้รายได้ Save Pass',
   cashCountOpening: 'ยอดตรวจนับตั้งต้น', cashDiscrepancy: 'ผลต่างตรวจนับเงินสด',
-  cashTransit: 'เงินรอนำฝาก', cashCustody: 'เงินนำออกไปดูแล'
+  cashTransit: 'เงินรอนำฝาก', cashCustody: 'เงินนำออกไปดูแล',
+  rentalFee: 'ค่าเช่าเกม', rentalDeposit: 'มัดจำเกม', rentalAdvance: 'เงินจองเกมล่วงหน้า',
+  rentalExtension: 'ค่าเช่าเพิ่มเติม', rentalLate: 'ค่าปรับคืนเกมล่าช้า', rentalDamage: 'ค่าชดเชยเกมเสียหาย',
+  rentalLost: 'ค่าชดเชยเกมสูญหาย', rentalRefund: 'คืนเงินจากการเช่า'
 };
 const dateAt = time => shopDateTime(time).date;
 const trimmed = value => String(value ?? '').trim();
@@ -529,7 +532,8 @@ function receiptRows(state) {
 }
 
 function postedRecords(state) {
-  return state.finance.records.filter(item => !['expense', 'refund', 'income'].includes(item.kind) || item.paidAt)
+  return [...state.finance.records, ...(state.rental?.cashJournal ?? [])]
+    .filter(item => !['expense', 'refund', 'income'].includes(item.kind) || item.paidAt)
     .map(item => ({ ...item, postedAt:item.paidAt || item.at, effectiveDate: item.date, date: item.businessDate || item.paidDate || item.date, unit: item.unit || accounts[item.account]?.unit,
       method: accounts[item.account]?.method }));
 }
@@ -743,6 +747,9 @@ export function financeSummary(state, range, actor) {
   }
   if (hasUnit('boardgame')) {
     for (const entry of pass.entries.filter(item => within(item.date,range))) addRevenue(entry.date,entry.amount,'Save Pass ที่ใช้แล้ว');
+    for (const entry of state.rental?.earnings ?? []) {
+      if (within(entry.date,range)) addRevenue(entry.date,entry.amount,entry.category);
+    }
     kpi.deferred = pass.balances.reduce((sum,item) => sum + item.balance, 0);
   }
   kpi.flow = kpi.received - kpi.paid;
@@ -822,6 +829,9 @@ export function financeAlerts(state, actor, now) {
       }
       if (day.closing && Object.values(day.closing.attempt.bankDelta).some(Boolean)) {
         result.push({ reference:day.date,label:'ยอดเงินโอนประจำวันมีผลต่าง' });
+      }
+      if (day.closing && Object.values(day.closing.attempt.bankOutDelta || {}).some(Boolean)) {
+        result.push({ reference:day.date,label:'ยอดโอนคืนจากการเช่ามีผลต่าง' });
       }
     }
     for (const row of receiptAllocationQueue(state,actor)) result.push({ reference:row.id,label:'รอจัดสรรบัญชีรับเงิน' });

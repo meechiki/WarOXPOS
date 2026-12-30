@@ -172,9 +172,13 @@ function closingExpected(state,day) {
     const opening=day.opening.actual[key];
     return {opening,sales:cashSales,otherIn,out,expected:opening+cashSales+otherIn-out};
   });
-  const bank=byAccount(bankAccounts,key=>sum(rows.filter(row=>row.account===key&&sales(row)).map(row=>row.amount)));
+  const rentalBankIn=byAccount(bankAccounts,key=>sum(rows.filter(row=>row.account===key&&
+    row.kind.startsWith('rental')&&row.amount>0).map(row=>row.amount)));
+  const rentalBankOut=byAccount(bankAccounts,key=>sum(rows.filter(row=>row.account===key&&
+    row.kind==='rentalRefund').map(row=>-row.amount)));
+  const bank=byAccount(bankAccounts,key=>sum(rows.filter(row=>row.account===key&&sales(row)).map(row=>row.amount))+rentalBankIn[key]);
   const unknown=sum(rows.filter(row=>!row.account&&sales(row)).map(row=>row.amount));
-  return {cash,bank,unknown};
+  return {cash,bank,unknown,rentalBankIn,rentalBankOut};
 }
 
 export function startClosing(state,id,drafts,actor,now) {
@@ -202,10 +206,13 @@ export function countClosing(state,id,input,actor,now) {
   const actual=countAmounts(cashBoxes,input.cash);
   const actualBank=countAmounts(bankAccounts,input.bank);
   const {expected}=day.work;
+  const actualBankOut=byAccount(bankAccounts,key=>satang(input.bankOut?.[key] || '0',{zero:true}));
+  const expectedBankOut=expected.rentalBankOut ?? byAccount(bankAccounts,()=>0);
   const attempt={
     id:idFor('COUNT'),number:day.attempts.length+1,closingId:day.closingId,actual,actualBank,expected,
     cashDelta:differences(cashBoxes,actual,byAccount(cashBoxes,key=>expected.cash[key].expected)),
-    bankDelta:differences(bankAccounts,actualBank,expected.bank),
+    bankDelta:differences(bankAccounts,actualBank,expected.bank), actualBankOut,
+    bankOutDelta:differences(bankAccounts,actualBankOut,expectedBankOut),
     recount:day.attempts.length>0, reason:day.attempts.length>0 ? noteFor(input.reason,'ระบุเหตุผลที่ตรวจนับใหม่'):'',
     evidence:evidenceFile(input.evidence),countedAt:now,countedBy:actor
   };
@@ -226,6 +233,7 @@ export function closingPlan(state,id,input,actor) {
   if (!attempt) throw new Error('กรุณายืนยันการตรวจนับล่าสุดก่อน');
   const cashReasons=reasonsFor(cashBoxes,input.cashReasons,attempt.cashDelta);
   const bankReasons=reasonsFor(bankAccounts,input.bankReasons,attempt.bankDelta);
+  const bankOutReasons=reasonsFor(bankAccounts,input.bankOutReasons || {},attempt.bankOutDelta || {});
   const handling=byAccount(cashBoxes,key=>{
     const settings=input.handling[key] ?? {};
     const items=[];
@@ -249,14 +257,18 @@ export function closingPlan(state,id,input,actor) {
     }
     return {items,remaining:attempt.actual[key]-deposit-withdraw};
   });
-  return {attempt,cashReasons,bankReasons,handling,note:text(input.note)};
+  return {attempt,cashReasons,bankReasons,bankOutReasons,handling,note:text(input.note)};
 }
 
 export function finishClosing(state,id,input,drafts,actor,now) {
   const day=requireDay(state,id,'closing',actor);
   requireClear(state,drafts);
   const plan=closingPlan(state,id,input,actor);
-  if (JSON.stringify(closingExpected(state,day))!==JSON.stringify(day.work.expected)) {
+  const expected=closingExpected(state,day);
+  const captured=day.work.expected;
+  if (JSON.stringify(expected)!==JSON.stringify({cash:captured.cash,bank:captured.bank,unknown:captured.unknown,
+    rentalBankIn:captured.rentalBankIn ?? byAccount(bankAccounts,()=>0),
+    rentalBankOut:captured.rentalBankOut ?? byAccount(bankAccounts,()=>0)})) {
     throw new Error('ยอดการเงินเปลี่ยน กรุณายกเลิกการปิดยอดแล้วตรวจนับใหม่');
   }
   for (const key of cashBoxes) {
@@ -363,20 +375,24 @@ export function lineClosingSummary(day,roles) {
     const handling=closing.handling[key];
     const deposit=sum(handling.items.filter(item=>['deposit','cashTransit'].includes(item.type)).map(item=>item.amount));
     const withdrawal=sum(handling.items.filter(item=>['cashCustody','drawings','expense'].includes(item.type)).map(item=>item.amount));
+    const rentalIn=attempt.expected.rentalBankIn?.[bank]||0;
+    const rentalOut=attempt.expected.rentalBankOut?.[bank]||0;
     return [accounts[key].name,'เงินสดตั้งต้น '+money(data.opening),'ขายรับเงินสด '+money(data.sales),
-      'ขายรับเงินโอน '+money(attempt.expected.bank[bank]),'เงินสดเข้าอื่น '+money(data.otherIn),'เงินสดออก '+money(data.out),
+      'ขายรับเงินโอน '+money(attempt.expected.bank[bank]-rentalIn),'เงินสดเข้าอื่น '+money(data.otherIn),'เงินสดออก '+money(data.out),
+      ...(rentalIn||rentalOut||attempt.actualBankOut?.[bank] ? ['โอนเข้าจากการเช่า '+money(rentalIn),
+        'โอนคืนจากการเช่า '+money(rentalOut)+' · ตรวจจริง '+money(attempt.actualBankOut?.[bank]||0)] : []),
       'เงินสดตามระบบ '+money(data.expected),'นับได้ '+money(attempt.actual[key]),'ผลต่างเงินสด '+money(attempt.cashDelta[key]),
       'ยอดโอนจริง '+money(attempt.actualBank[bank]),'ผลต่างเงินโอน '+money(attempt.bankDelta[bank]),
       'เงินนำออก '+money(withdrawal),'เงินนำฝาก/รอนำฝาก '+money(deposit),'เงินสดเหลือในกล่อง '+money(handling.remaining)].join('\n');
   });
   const cashSales=sum(cashBoxes.map(id=>attempt.expected.cash[id].sales));
-  const transfers=sum(bankAccounts.map(id=>attempt.expected.bank[id]));
+  const transfers=sum(bankAccounts.map(id=>attempt.expected.bank[id]-(attempt.expected.rentalBankIn?.[id]||0)));
   return ['━━━━━━━━━━━━━━━━','WAROX · สรุปปิดยอดประจำวัน',dayLabel.format(new Date(day.date+'T00:00:00Z')),
     'เปิดยอด '+timeLabel.format(day.openedAt)+' · '+employee(day.openedBy),
     'ปิดยอด '+timeLabel.format(closing.closedAt)+' · '+employee(closing.closedBy),'',
     sections.join('\n\n'),'━━━━━━━━━━━━━━━━','ยอดขายรวม '+money(cashSales+transfers),
     'ขายรับเงินสด '+money(cashSales),'ขายรับเงินโอน '+money(transfers),
     'เงินสดคงเหลือรวม '+money(sum(cashBoxes.map(id=>closing.handling[id].remaining))),
-    'สถานะ ปิดยอดแล้ว','หมายเหตุ '+([closing.note,...Object.values(closing.cashReasons),...Object.values(closing.bankReasons)].filter(Boolean).join(' · ')||'—'),
+    'สถานะ ปิดยอดแล้ว','หมายเหตุ '+([closing.note,...Object.values(closing.cashReasons),...Object.values(closing.bankReasons),...Object.values(closing.bankOutReasons||{})].filter(Boolean).join(' · ')||'—'),
     'รหัสปิดยอด '+closing.id].join('\n');
 }

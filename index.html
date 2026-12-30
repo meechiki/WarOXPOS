@@ -1859,6 +1859,7 @@ td {
   <link rel="stylesheet" href="./src/ui/inventory.css">
   <link rel="stylesheet" href="./src/ui/finance.css">
   <link rel="stylesheet" href="./src/ui/cash-closing.css">
+  <link rel="stylesheet" href="./src/ui/rental.css">
 </head>
 <body>
   <!-- ===================== 01 LOGIN ===================== -->
@@ -2225,6 +2226,7 @@ td {
         </div>
       </div>
 
+      <div id="rental-view" class="view" hidden></div>
       <div id="inventory-view" class="view" hidden></div>
       <div id="finance-view" class="view" hidden></div>
       <div id="closing-view" class="view" hidden></div>
@@ -2273,6 +2275,8 @@ import {
 } from './src/domain/membership.mjs';
 import { createMembershipUI, html, passPickerHtml, wirePassPickers } from './src/ui/membership.mjs';
 import { createInventoryUI } from './src/ui/inventory.mjs';
+import { createRentalUI } from './src/ui/rental.mjs';
+import { initializeRental, rentalPaymentQuote, recordRentalPayment } from './src/domain/rental.mjs';
 import { createFinanceUI } from './src/ui/finance.mjs';
 import { initializeFinance, financeRows } from './src/domain/finance.mjs';
 import { createCashClosingUI, businessStatusLabel } from './src/ui/cash-closing.mjs';
@@ -2321,9 +2325,11 @@ import {
 
   const NAV_ITEMS = [
     { id: 'dashboard', icon: '⌂', label: 'ภาพรวม', title: 'ภาพรวมร้าน', sub: 'หน้าหลักสำหรับงานประจำวัน' },
-    { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
     { id: 'sales', icon: '▤', label: 'ขายสินค้า', title: 'ขายสินค้า', sub: 'ค้นหาด้วยบาร์โค้ดหรือชื่อสินค้า และเลือกดูตามหมวด' },
+    { id: 'payment', icon: '▧', label: 'ชำระเงิน', title: 'ชำระเงิน', sub: 'รับเงินและยืนยันรายการ' },
+    { id: 'checkin', icon: '▦', label: 'โต๊ะและลูกค้า', title: 'โต๊ะและลูกค้า', sub: 'ดูผังโต๊ะ ลงทะเบียนหลายป้าย ย้ายโต๊ะ และคิดเงินแยก/รวม' },
     { id: 'members', icon: '★', label: 'สมาชิก', title: 'สมาชิก / Save Pass', sub: 'จัดการสมาชิก แพ็กเกจ และประวัติการใช้สิทธิ์' },
+    { id: 'rental', icon: '⚄', label: 'เช่าบอร์ดเกม', title: 'เช่าบอร์ดเกม', sub: 'จองเกม ส่งมอบ รับคืน และตรวจสอบเงินมัดจำ' },
     { id: 'stock', icon: '▣', label: 'สต็อกสินค้า', title: 'สต็อกสินค้า', sub: 'ดูยอดรวม รับสินค้า และตรวจนับ' },
     { id: 'finance', icon: '฿', label: 'การเงิน', title: 'การเงิน', sub: 'ดูเงินเข้า–ออก บัญชีเงิน เจ้าหนี้ และรายการรออนุมัติ' },
     { id: 'closing', icon: '◫', label: 'เปิด-ปิดยอด', title: 'เปิด-ปิดยอดเงินสด', sub: 'ตรวจนับเงินสดทั้งสองกล่องและตรวจยอดโอนประจำวัน' },
@@ -2393,6 +2399,10 @@ import {
     };
   }
 
+  function initializeState(data) {
+    return initializeRental(initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(data))))));
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STATE_KEY);
@@ -2408,11 +2418,11 @@ import {
           if (!Array.isArray(parsed.heldBills)) parsed.heldBills = [];
           if (!Array.isArray(parsed.salesHistory)) parsed.salesHistory = [];
           if (typeof parsed.billSeq !== 'number') parsed.billSeq = 128;
-          return initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(parsed)))));
+          return initializeState(parsed);
         }
       }
     } catch {}
-    return initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createSeedState())))));
+    return initializeState(createSeedState());
   }
 
   function currentRole() {
@@ -2568,6 +2578,7 @@ import {
   // ---- App State ----
   let state = loadState();
   let currentNav = 'dashboard';
+  let rentalRefundPending = false;
   let selectedTag = null;
   let pin = '';
   let pinLocked = false;
@@ -2579,6 +2590,12 @@ import {
   const inventory = createInventoryUI({
     getState: () => state, getRole: currentRole, transact, showToast,
     closeModal: closeTagModal, roles: ROLES, normalizeBarcode: normalizeInventoryBarcode, playBeep
+  });
+
+  const rental = createRentalUI({
+    getState:()=>state, getRole:currentRole, transact, showToast, closeModal:closeTagModal, roles:ROLES, openPayment:startRentalPayment,
+    normalizeBarcode:code=>normalizeInventoryBarcode(code,[]),
+    markRefundPending:()=>{ rentalRefundPending=true; syncClosingDraft(); }
   });
 
   const finance = createFinanceUI({
@@ -2602,7 +2619,8 @@ import {
   }
 
   function syncClosingDraft() {
-    const draft = { resetId:state.resetId || '', cart:cart.length>0, payment:currentNav==='payment' && !!currentRole() };
+    const draft = { resetId:state.resetId || '', cart:cart.length>0,
+      payment:(currentNav==='payment'||rentalRefundPending) && !!currentRole() };
     if (!draft.cart && !draft.payment) {
       localStorage.removeItem(draftKey);
       return;
@@ -2733,6 +2751,10 @@ import {
       btn.className = 'nav-btn' + (item.id === currentNav ? ' active' : '');
       btn.innerHTML = `<span class="nav-icon">${item.icon}</span><span>${item.label}</span>`;
       btn.onclick = () => {
+        if (item.id==='payment') {
+          if (currentNav!=='payment') openQuickPayModal('cash');
+          return;
+        }
         currentNav = item.id;
         renderWorkspace();
         renderNav();
@@ -3215,6 +3237,21 @@ import {
     renderWorkspace();
   }
 
+  function startRentalPayment(request) {
+    try {
+      requireOpenBusinessDay(state,Date.now());
+      const quote=rentalPaymentQuote(state,request,Date.now());
+      const paymentId='RP-'+crypto.randomUUID();
+      beginSpecialPayment({
+        rental:request,paymentId,
+        groups:[{account:'boardgame',total:quote.total/100,lines:quote.lines.map(line=>({
+          id:line.kind,name:line.name,price:line.amount/100,qty:1,kind:'rental'
+        }))}],
+        back:()=>rental.showPaymentResult(request.orderId)
+      });
+    } catch(error) { showToast(error.message); }
+  }
+
   function startPassPayment(memberId, packageId) {
     const definition = packageDefinitions[packageId];
     if (!definition) return;
@@ -3344,6 +3381,10 @@ import {
     try {
       const receipts = await transact(next => {
         if (currentNav !== 'payment' || pending !== specialPayment) throw new Error('ยกเลิกการชำระเงินแล้ว');
+        if (pending?.rental) {
+          const payment=recordRentalPayment(next,pending.rental,pending.paymentId,Math.round(total*100),confirmation,currentRole(),Date.now());
+          return [{ id:payment.id,total:payment.total/100 }];
+        }
         if (pending?.references) {
           const fresh = checkoutGroups(next, pending.references, pending.quotedAt);
           if (JSON.stringify(fresh) !== JSON.stringify(pending.groups)) throw new Error('ยอดหรือรายการเปลี่ยนแล้ว กรุณาเปิดบิลใหม่');
@@ -3378,7 +3419,8 @@ import {
       renderWorkspace();
       const paid = roundBaht(receipts.reduce((sum, receipt) => sum + receipt.total, 0));
       showToast(`เสร็จสิ้น · ฿${paid.toLocaleString('th-TH')}`);
-      openReceiptModal(receipts, pending);
+      if (pending?.rental) rental.showPaymentResult(pending.rental.orderId);
+      else openReceiptModal(receipts, pending);
     } catch (error) {
       state = loadState();
       if (currentNav === 'payment') renderPaymentStockWarning();
@@ -3529,11 +3571,11 @@ import {
     }
     const { total, account: acct, lines } = paymentGroup();
     const position = specialPayment?.confirmed.length ?? 0;
-    const nextBillId = `POS-${String(state.billSeq + position + 1).padStart(5, '0')}`;
+    const nextBillId = specialPayment?.rental?.orderId || `POS-${String(state.billSeq + position + 1).padStart(5, '0')}`;
     $('pay-back-pos').textContent = specialPayment ? 'ยกเลิกการชำระเงิน' : '← กลับแก้ไขบิล';
     $('pay-progress').hidden = !specialPayment || specialPayment.groups.length < 2;
     $('pay-progress').textContent = specialPayment ? `บัญชีที่ ${position + 1} จาก ${specialPayment.groups.length} · บันทึกใบเสร็จพร้อมกันเมื่อยืนยันครบ` : '';
-    $('pay-confirm-note').textContent = specialPayment?.packageId ? 'เปิดใช้งานแพ็กเกจหลังยืนยันรับเงิน' :
+    $('pay-confirm-note').textContent = specialPayment?.rental ? 'ยืนยันเงินที่รับจริง แล้วตรวจรายการก่อนส่งมอบ' : specialPayment?.packageId ? 'เปิดใช้งานแพ็กเกจหลังยืนยันรับเงิน' :
       specialPayment ? 'ปิดป้ายและบันทึกการใช้สิทธิ์หลังยืนยันครบ' : 'ระบบออกใบเสร็จและตัดสต็อกหลังยืนยัน';
     const u = localStorage.getItem(SESSION_KEY) || 'staff';
     const cashier = (ROLES[u] && ROLES[u].name) || u;
@@ -4089,7 +4131,7 @@ import {
           if (!confirm.isConnected || $('tag-modal').hidden) return;
           if (actor !== currentRole() || !mayConfigure(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
           if (loadState().resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
-          const next = initializeCashClosing(initializeFinance(consolidateInventory(initializeInventory(initializeMembership(createEmptyState())))));
+          const next = initializeState(createEmptyState());
           next.resetId = crypto.randomUUID();
           localStorage.setItem(STATE_KEY, JSON.stringify(next));
           localStorage.removeItem(ATTEMPT_KEY);
@@ -4115,6 +4157,7 @@ import {
     const isSales = currentNav === 'sales';
     const isPay = currentNav === 'payment';
     const isMembers = currentNav === 'members';
+    const isRental = currentNav === 'rental';
     const isInventory = currentNav === 'stock';
     const isFinance = currentNav === 'finance';
     const isClosing = currentNav === 'closing';
@@ -4125,7 +4168,7 @@ import {
     const isHub = currentNav === 'checkin' || currentNav === 'tables';
     const showTables = isHub && hubTab === 'tables';
     const showTags = isHub && hubTab === 'tags';
-    $('app-shell').classList.toggle('members-context', isMembers || isInventory || isFinance || isClosing || isSettings || isHub || Boolean(specialPayment));
+    $('app-shell').classList.toggle('members-context', isMembers || isRental || isInventory || isFinance || isClosing || isSettings || isHub || Boolean(specialPayment));
 
     $('hub-tabs').hidden = !isHub;
     document.querySelectorAll('#hub-tabs [data-hub]').forEach(btn => {
@@ -4136,18 +4179,21 @@ import {
     $('sales-view').hidden = !isSales;
     $('payment-view').hidden = !isPay;
     $('members-view').hidden = !isMembers;
+    $('rental-view').hidden = !isRental;
     $('inventory-view').hidden = !isInventory;
     $('finance-view').hidden = !isFinance;
     $('closing-view').hidden = !isClosing;
     $('settings-view').hidden = !isSettings;
     $('tables-view').hidden = !showTables;
     $('checkin-view').hidden = !showTags;
-    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isInventory || isFinance || isClosing || isSettings;
+    $('placeholder-view').hidden = isDash || isSales || isPay || isHub || isMembers || isRental || isInventory || isFinance || isClosing || isSettings;
 
     if (isDash) {
       renderDashboard();
     } else if (isSales) {
       renderSales();
+    } else if (isRental) {
+      rental.render();
     } else if (isInventory) {
       inventory.render();
     } else if (isFinance) {
@@ -4331,6 +4377,10 @@ import {
     $('tag-modal').hidden = true;
     $('modal-body').closest('.modal').classList.remove('members-dialog');
     selectedTag = null;
+    if (rentalRefundPending) {
+      rentalRefundPending=false;
+      syncClosingDraft();
+    }
   }
 
   // ---- Wire Events ----

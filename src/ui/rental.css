@@ -1,0 +1,44 @@
+#rental-view { min-height:0; gap:10px; }
+.rental-kpis { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; }
+.rental-kpis .kpi-card { text-align:start; padding:10px; min-width:0; }
+.rental-kpis .kpi-card[aria-pressed="true"] { outline:2px solid var(--blue); }
+.rental-kpis .kpi-card strong { display:block; font-size:24px; }
+.rental-top, .rental-heading, .rental-actions, .rental-game-intro {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+}
+.rental-top, .rental-heading { justify-content:space-between; }
+.rental-heading { margin-bottom:9px; }
+.rental-heading h3 { margin:0; }
+.rental-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.rental-panel { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
+.rental-scroll { overflow:auto; min-height:0; }
+.rental-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:8px; margin-bottom:6px; }
+.rental-table { margin:8px 0; max-height:none; }
+.rental-table table { min-width:570px; }
+.rental-table th, .rental-table td { vertical-align:top; }
+.rental-table .rental-actions { gap:4px; }
+.rental-form { display:grid; gap:8px; }
+.rental-fields .field-label, .rental-form > .field-label { min-width:0; margin:0; }
+.rental-fields input, .rental-fields select { min-width:0; width:100%; }
+.rental-line { min-width:0; border:1px solid var(--border); border-radius:8px; padding:8px; margin:8px 0; }
+.rental-line legend { font-weight:650; padding:0 5px; }
+.rental-form textarea, .rental-dialog textarea { display:block; width:100%; padding:8px; border-radius:8px; border:1px solid var(--border); font:inherit; }
+.rental-check { display:flex; align-items:center; gap:6px; }
+.rental-quote { background:#eff6ff; padding:9px; border-radius:8px; color:#1e3a5f; font-size:13px; }
+.rental-game-intro img { max-width:84px; max-height:84px; object-fit:contain; border-radius:6px; }
+.rental-pages { justify-content:center; }
+.rental-actions a { text-decoration:none; }
+@media(max-width:1000px) {
+  .rental-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media(max-width:680px) {
+  .rental-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
+  .rental-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  .rental-kpis .kpi-card { padding:6px; }
+  .rental-kpis .kpi-card strong { font-size:17px; }
+  .rental-panel { padding:10px; }
+}
+@media print {
+  #finance-print-report [data-rental-print] .rental-table { overflow:visible; }
+  #finance-print-report [data-rental-print] .rental-table table { min-width:0; }
+}
