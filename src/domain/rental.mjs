@@ -36,7 +36,7 @@ const journalLabels = {
   rentalLost:'ค่าชดเชยเกมสูญหาย', rentalRefund:'คืนเงินจากการเช่า'
 };
 const requireOperator = actor => { if (!roles.includes(actor)) fail('บัญชีนี้ไม่มีสิทธิ์ใช้ระบบเช่า'); };
-const requireSettings = actor => { if (!['owner','mee'].includes(actor)) fail('บัญชีนี้ไม่มีสิทธิ์ตั้งค่า'); };
+const requireSettings = actor => { if (!['owner','mee','manager'].includes(actor)) fail('บัญชีนี้ไม่มีสิทธิ์ตั้งค่า'); };
 
 export function initializeRental(state) {
   state.rental ??= {

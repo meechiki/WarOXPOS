@@ -68,7 +68,7 @@ const value=(form,key)=>form.elements.namedItem(key)?.value||'';
 const searchText=(value='')=>value.normalize('NFKC').trim().toLocaleLowerCase('th');
 const number=value=>Number(value||0);
 const checked=(form,key)=>Boolean(form.elements.namedItem(key)?.checked);
-const canConfigure=role=>['owner','mee'].includes(role);
+const canConfigure=role=>['owner','mee','manager'].includes(role);
 
 export function createRentalUI({ getState,getRole,transact,showToast,closeModal,openPayment,roles,normalizeBarcode,markRefundPending }) {
   const $=id=>document.getElementById(id);

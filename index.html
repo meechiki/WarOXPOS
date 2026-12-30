@@ -2363,7 +2363,7 @@ td {
               </table>
             </div>
             <div class="checkout-banner" style="margin-top:10px">
-              <span>ไม่แสดงรหัสผ่าน/PIN เพื่อความปลอดภัย · เฉพาะ Owner และ IT Admin แก้ไขบัญชีได้</span>
+              <span>ไม่แสดงรหัสผ่าน/PIN เพื่อความปลอดภัย · เฉพาะ Owner, IT Admin และ Manager แก้ไขบัญชีได้</span>
             </div>
           </section>
           <section class="card" style="overflow-y:auto">
@@ -2373,7 +2373,7 @@ td {
               <div class="set-perm-row"><span>โต๊ะและลูกค้า / เช่าบอร์ดเกม</span><span class="set-perm-ok">ทุกตำแหน่ง</span></div>
               <div class="set-perm-row"><span>เปิด-ปิดยอดเงินสด</span><span class="set-perm-ok">ทุกตำแหน่ง</span></div>
               <div class="set-perm-row"><span>ยกเลิกบิล / คืนเงิน (ก่อนส่งมอบ)</span><span class="set-perm-req">ขออนุมัติ</span></div>
-              <div class="set-perm-row"><span>ตั้งค่าเช่า / จัดการเกม / รีเซ็ต</span><span class="set-perm-no">Owner / IT Admin</span></div>
+              <div class="set-perm-row"><span>รายงาน & ตั้งค่า / จัดการพนักงาน / โปรโมชั่น</span><span class="set-perm-no">Owner / IT / Manager</span></div>
               <div class="set-perm-row"><span>เวลาตัดวันทำการ (รองรับ Poker ดึก)</span><strong>05:00 น.</strong></div>
             </div>
             <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px">
@@ -2613,14 +2613,18 @@ import {
     return initializeState(createSeedState());
   }
 
+  const canManageAll = role => ['owner', 'mee', 'manager'].includes(role);
+
   function allAccountsMap() {
     const map = {};
+    const deleted = new Set(state.deletedUsers || []);
     for (const [u, info] of Object.entries(ROLES)) {
+      if (deleted.has(u)) continue;
       map[u] = { username: u, name: info.name, label: info.label, role: u, pin: '2468', active: true, builtin: true };
     }
     for (const acc of (state.staffUsers || [])) {
       const u = String(acc.username || '').trim().toLowerCase();
-      if (!u) continue;
+      if (!u || deleted.has(u)) continue;
       const roleKey = Object.hasOwn(ROLES, acc.role) ? acc.role : 'staff';
       map[u] = {
         username: u,
@@ -3026,12 +3030,18 @@ import {
   function renderNav() {
     const nav = $('nav-list');
     nav.innerHTML = '';
+    const role = currentRole();
     for (const item of NAV_ITEMS) {
+      if ((item.id === 'reports' || item.id === 'settings') && !canManageAll(role)) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'nav-btn' + (item.id === currentNav ? ' active' : '');
       btn.innerHTML = `<span class="nav-icon">${item.icon}</span><span>${item.label}</span>`;
       btn.onclick = () => {
+        if ((item.id === 'reports' || item.id === 'settings') && !canManageAll(currentRole())) {
+          showToast('เฉพาะ Owner, IT Admin และ Manager ที่เข้าใช้งานเมนูนี้ได้');
+          return;
+        }
         if (item.id==='payment') {
           if (currentNav!=='payment') openQuickPayModal('cash');
           return;
@@ -4392,7 +4402,7 @@ import {
 
   function openResetConfirmation() {
     const actor = currentRole();
-    if (!mayConfigure(actor)) return;
+    if (!canManageAll(actor)) return;
     const resetId = state.resetId;
     $('modal-title').textContent = 'ยืนยันการรีเซ็ตข้อมูลทั้งหมด';
     $('modal-status').className = 'status-badge checkout';
@@ -4417,7 +4427,7 @@ import {
       try {
         await navigator.locks.request(STATE_KEY, () => {
           if (!confirm.isConnected || $('tag-modal').hidden) return;
-          if (actor !== currentRole() || !mayConfigure(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
+          if (actor !== currentRole() || !canManageAll(actor)) throw new Error('บัญชีนี้ไม่มีสิทธิ์รีเซ็ตข้อมูล');
           if (loadState().resetId !== resetId) throw new Error('ข้อมูลเพิ่งถูกรีเซ็ต กรุณาเปิดระบบใหม่');
           const next = initializeState(createEmptyState());
           next.resetId = crypto.randomUUID();
@@ -4437,6 +4447,10 @@ import {
   }
 
   function renderWorkspace() {
+    if ((currentNav === 'reports' || currentNav === 'settings') && !canManageAll(currentRole())) {
+      currentNav = 'dashboard';
+      showToast('เฉพาะ Owner, IT Admin และ Manager ที่เข้าใช้งานหน้านี้ได้');
+    }
     const meta = NAV_ITEMS.find(x => x.id === currentNav) || NAV_ITEMS[0];
     $('page-title').textContent = meta.title;
     $('page-sub').textContent = meta.sub;
@@ -5035,8 +5049,9 @@ import {
   }
 
   function openStaffModal(existingUsername) {
-    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่จัดการบัญชีได้');
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่จัดการบัญชีได้');
     const existing = existingUsername ? findAccount(existingUsername) : null;
+    const isSelf = existing && existing.username === localStorage.getItem(SESSION_KEY);
     $('modal-title').textContent = existing ? `แก้ไขบัญชี ${existing.username}` : 'เพิ่มบัญชีพนักงานใหม่';
     const badge = $('modal-status');
     badge.className = 'status-badge playing';
@@ -5066,9 +5081,26 @@ import {
       </label>
       <div class="modal-actions">
         <button type="button" class="btn-green" id="su-save">บันทึกบัญชี</button>
+        ${existing && !isSelf ? `<button type="button" class="btn-danger" id="su-delete">ลบบัญชีพนักงาน</button>` : ''}
         <button type="button" class="btn-ghost" id="su-cancel">ยกเลิก</button>
       </div>
     `;
+    if ($('su-delete')) {
+      $('su-delete').onclick = async () => {
+        if (!confirm(`ลบบัญชีพนักงาน "${existing.username} (${existing.name})" ใช่ไหม?`)) return;
+        await transact(next => {
+          next.staffUsers = (next.staffUsers || []).filter(u => u.username !== existing.username);
+          if (existing.builtin) {
+            next.deletedUsers ??= [];
+            if (!next.deletedUsers.includes(existing.username)) next.deletedUsers.push(existing.username);
+          }
+          logSettingsAudit(next, 'ลบบัญชีพนักงาน', `${existing.username} (${existing.name})`);
+        });
+        closeTagModal();
+        renderSettings();
+        showToast(`ลบบัญชี ${existing.username} แล้ว`);
+      };
+    }
     $('su-save').onclick = async () => {
       const username = $('su-username').value.trim().toLowerCase();
       const name = $('su-name').value.trim();
@@ -5081,6 +5113,7 @@ import {
       if (existing && pinVal && !/^\d{4}$/.test(pinVal)) return showToast('PIN ต้องเป็นตัวเลข 4 หลัก');
       await transact(next => {
         next.staffUsers ??= [];
+        next.deletedUsers = (next.deletedUsers || []).filter(u => u !== username);
         const idx = next.staffUsers.findIndex(u => u.username === username);
         const saved = {
           username,
@@ -5102,7 +5135,7 @@ import {
   }
 
   function openPromoModal() {
-    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่เพิ่มโปรโมชั่นได้');
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่เพิ่มโปรโมชั่นได้');
     $('modal-title').textContent = 'เพิ่มโปรโมชั่นค่าเล่น';
     const badge = $('modal-status');
     badge.className = 'status-badge free';
@@ -5154,7 +5187,7 @@ import {
   }
 
   function renderSettings() {
-    const allowed = mayConfigure(currentRole());
+    const allowed = canManageAll(currentRole());
     $('settings-reset-button').hidden = !allowed;
     $('settings-reset-access').hidden = allowed;
     $('set-save-hours').disabled = !allowed;
@@ -5169,14 +5202,35 @@ import {
     });
 
     const accounts = allAccountsMap();
+    const selfUser = localStorage.getItem(SESSION_KEY);
     $('set-users-body').innerHTML = Object.values(accounts).map(info => {
       const cls = info.role === 'staff' ? ' staff' : info.role === 'manager' ? ' manager' : '';
       const statusHtml = info.active ? '<span class="set-perm-ok">ใช้งาน</span>' : '<span class="set-perm-no">ปิดใช้งาน</span>';
-      const actionHtml = allowed ? `<button type="button" class="row-btn" data-edit-user="${html(info.username)}">แก้ไข</button>` : '—';
+      const actionHtml = allowed
+        ? `<div style="display:inline-flex;gap:6px"><button type="button" class="row-btn" data-edit-user="${html(info.username)}">แก้ไข</button>${info.username !== selfUser ? `<button type="button" class="row-btn pay" data-del-user="${html(info.username)}">ลบ</button>` : ''}</div>`
+        : '—';
       return `<tr><td><strong>${html(info.username)}</strong></td><td>${html(info.name)}</td><td><span class="set-role-badge${cls}">${html(info.label)}</span></td><td>${statusHtml}</td><td style="text-align:right">${actionHtml}</td></tr>`;
     }).join('');
     $('set-users-body').querySelectorAll('[data-edit-user]').forEach(btn => {
       btn.onclick = () => openStaffModal(btn.dataset.editUser);
+    });
+    $('set-users-body').querySelectorAll('[data-del-user]').forEach(btn => {
+      btn.onclick = async () => {
+        const u = btn.dataset.delUser;
+        const target = accounts[u];
+        if (!target || u === selfUser) return;
+        if (!confirm(`ลบบัญชีพนักงาน "${u} (${target.name})" ใช่ไหม?`)) return;
+        await transact(next => {
+          next.staffUsers = (next.staffUsers || []).filter(x => x.username !== u);
+          if (target.builtin) {
+            next.deletedUsers ??= [];
+            if (!next.deletedUsers.includes(u)) next.deletedUsers.push(u);
+          }
+          logSettingsAudit(next, 'ลบบัญชีพนักงาน', `${u} (${target.name})`);
+        });
+        renderSettings();
+        showToast(`ลบบัญชี ${u} แล้ว`);
+      };
     });
 
     $('set-open-time').value = state.storeSettings?.openingTime || '08:00';
@@ -5248,7 +5302,7 @@ import {
   });
   $('set-audit-search').addEventListener('input', renderSettings);
   $('set-save-hours').onclick = async () => {
-    if (!mayConfigure(currentRole())) return showToast('เฉพาะ Owner และ IT Admin ที่แก้ไขเวลาทำการได้');
+    if (!canManageAll(currentRole())) return showToast('เฉพาะ Owner, IT Admin และ Manager ที่แก้ไขเวลาทำการได้');
     const openingTime = $('set-open-time').value.trim();
     const closingTime = $('set-close-time').value.trim();
     if (!/^\d{2}:\d{2}$/.test(openingTime) || !/^\d{2}:\d{2}$/.test(closingTime)) {
